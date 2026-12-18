@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+
+command -v node >/dev/null
+command -v pnpm >/dev/null
+if [[ ! -x node_modules/.bin/astro ]]; then
+  printf '[resume] Dependencies are missing; run .agents/setup to restore them.\n' >&2
+  exit 1
+fi
+printf '[resume] Toolchain and dependencies are ready.\n'

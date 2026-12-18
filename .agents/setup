@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+started=$SECONDS
+
+printf '[setup] Checking toolchain (Node %s)\n' "$(node --version)"
+package_manager=$(node -p 'require("./package.json").packageManager')
+if ! command -v pnpm >/dev/null 2>&1 || [[ "$(pnpm --version)" != "${package_manager#pnpm@}" ]]; then
+  npm install --global "$package_manager"
+fi
+printf '[setup] Toolchain ready in %ss (pnpm %s)\n' "$((SECONDS - started))" "$(pnpm --version)"
+
+step=$SECONDS
+printf '[setup] Installing locked dependencies\n'
+CI=true pnpm install --frozen-lockfile --prod=false
+printf '[setup] Dependencies ready in %ss\n' "$((SECONDS - step))"
+
+if [[ ! -f .env ]]; then
+  cp -- .env.example .env
+fi
+
+step=$SECONDS
+printf '[setup] Generating Astro types\n'
+pnpm exec astro sync
+printf '[setup] Astro types ready in %ss\n' "$((SECONDS - step))"
+printf '[setup] Ready in %ss\n' "$((SECONDS - started))"
