@@ -16,8 +16,9 @@ import { triggerAction } from '~/lib/coreState'
 import { searchByString } from '~/lib/data'
 import { datasetConfig } from '~/lib/dataset'
 import { addToSetlist } from '~/lib/prompter'
-import { $currentSongId, $dataset } from '~/stores/coreState'
-import { $allDataDict, $metaGroupList } from '~/stores/data'
+import { $dataset } from '~/stores/coreState'
+import { $allDataDict, $currentSongData, $metaGroupList } from '~/stores/data'
+import { isSameSong } from '~/stores/setlist'
 import { $sidebarOpen } from '~/stores/ui'
 import type { GroupListItem, SongDetail } from '~/types'
 
@@ -54,7 +55,7 @@ const groupSongs = (songs: SongDetail[], mode: 'year' | 'album') => {
 export function LibraryTab() {
   const allDataDict = useStore($allDataDict)
   const metaGroupList = useStore($metaGroupList)
-  const currentSongId = useStore($currentSongId)
+  const currentSong = useStore($currentSongData)
   const [keyword, setKeyword] = useState('')
   const [sortMode, setSortMode] = useState<SortMode>('name')
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -72,8 +73,9 @@ export function LibraryTab() {
     scrollRef.current?.scrollTo(0, 0)
   }, [groupList, keyword])
 
-  const handleSelect = (songId: string) => {
-    triggerAction({ type: 'set_id', payload: songId })
+  // 连同歌词一起发送，之后切换曲库不影响正在唱的歌
+  const handleSelect = (song: SongDetail) => {
+    triggerAction({ type: 'set_single_track', payload: song })
     $sidebarOpen.set(false)
     setKeyword('')
   }
@@ -94,9 +96,9 @@ export function LibraryTab() {
           ? searchResult.map((song) => (
               <div key={song.slug} className="flex items-center">
                 <ListButton
-                  active={song.slug === currentSongId}
+                  active={!!currentSong && isSameSong(song.data, currentSong)}
                   className="min-w-0 flex-1 flex-col items-start gap-0.5"
-                  onClick={() => handleSelect(song.slug)}
+                  onClick={() => handleSelect(song.data)}
                 >
                   <span>{song.data.title}</span>
                   <span className="line-clamp-5 text-xs font-normal text-muted-foreground">{song.matchLines}</span>
@@ -111,9 +113,9 @@ export function LibraryTab() {
                 {group.list.map((song) => (
                   <div key={song.slug} className="flex items-center">
                     <ListButton
-                      active={song.slug === currentSongId}
+                      active={!!currentSong && isSameSong(song, currentSong)}
                       className="min-w-0 flex-1"
-                      onClick={() => handleSelect(song.slug)}
+                      onClick={() => handleSelect(allDataDict[song.slug])}
                     >
                       {song.title}
                     </ListButton>

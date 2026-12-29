@@ -175,11 +175,7 @@ const pullSnapShot = (snapshot: StateSnapshot) => {
 }
 
 const setDataset = (dataset: string) => {
-  if (dataset === $dataset.get()) {
-    return
-  }
   $dataset.set(dataset)
-  setSongId(null)
 }
 
 const setSongId = (id: string | null) => {
