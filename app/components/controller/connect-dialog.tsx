@@ -1,7 +1,9 @@
 import { useStore } from '@nanostores/react'
-import { RiErrorWarningLine, RiServerLine } from '@remixicon/react'
-import { useState } from 'react'
+import { RiServerLine } from '@remixicon/react'
+import { useEffect, useState } from 'react'
 import { ConnectErrorDialog } from '~/components/common/connect-error-dialog'
+import { ServerHint } from '~/components/common/server-hint'
+import { RoomList } from '~/components/controller/room-status'
 import { Button } from '~/components/ui/button'
 import {
   Dialog,
@@ -12,22 +14,23 @@ import {
   DialogTitle,
 } from '~/components/ui/dialog'
 import { InputOTP, InputOTPGroup, InputOTPSlot } from '~/components/ui/input-otp'
-import { Spinner } from '~/components/ui/spinner'
-import { useControllerPeer } from '~/hooks/use-controller-peer'
 import { getCustomPeerHost, promptCustomPeerHost } from '~/lib/connect'
-import { $connectStatus } from '~/stores/connect'
+import { connectRoom, maxRooms, startController } from '~/lib/rooms'
+import { $roomIdList } from '~/stores/connect'
 import { $connectionDialogOpen } from '~/stores/ui'
-import type { ConnectStatus } from '~/types'
 
 const readPreviousRooms = () => (sessionStorage.getItem('controllerRoomId') || '').split(',').filter(Boolean)
 
 export function ConnectDialog() {
-  const connectToRoom = useControllerPeer()
-  const connectStatus = useStore($connectStatus)
+  const roomIds = useStore($roomIdList)
   const open = useStore($connectionDialogOpen)
   const [roomId, setRoomId] = useState('')
   const [previousRooms] = useState(readPreviousRooms)
   const customPeerHost = getCustomPeerHost()
+  const full = roomIds.length >= maxRooms
+  const canRestore = !full && previousRooms.some((id) => !roomIds.includes(id))
+
+  useEffect(startController, [])
 
   return (
     <>
@@ -36,17 +39,22 @@ export function ConnectDialog() {
           <DialogHeader>
             <DialogTitle>连接屏幕</DialogTitle>
             <DialogDescription>
-              {customPeerHost ? `自定义 Peer: ${customPeerHost}` : '请输入屏幕 ID 进行连接'}
+              {customPeerHost
+                ? `自定义 Peer: ${customPeerHost}`
+                : full
+                  ? `最多连接 ${maxRooms} 块屏幕，移除一块后才能新增`
+                  : '请输入屏幕 ID 进行连接'}
             </DialogDescription>
           </DialogHeader>
           <div className="flex flex-col items-center gap-3 py-2">
             <InputOTP
               aria-label="屏幕 ID"
               autoComplete="off"
+              disabled={full}
               value={roomId}
               onValueChange={setRoomId}
               onValueCommit={(value) => {
-                connectToRoom(value)
+                connectRoom(value)
                 setRoomId('')
               }}
             >
@@ -56,12 +64,13 @@ export function ConnectDialog() {
                 ))}
               </InputOTPGroup>
             </InputOTP>
-            {previousRooms.length > 0 && (
-              <Button variant="outline" onClick={() => previousRooms.forEach(connectToRoom)}>
+            {canRestore && (
+              <Button variant="outline" onClick={() => previousRooms.forEach(connectRoom)}>
                 连接到上次：<span className="tabular-nums">{previousRooms.join(' · ')}</span>
               </Button>
             )}
-            <ConnectHint status={connectStatus} />
+            <RoomList />
+            <ServerHint connecting="正在连接配对服务器，可以先输入 ID" />
           </div>
           <DialogFooter>
             <Button variant="ghost" onClick={promptCustomPeerHost}>
@@ -74,24 +83,4 @@ export function ConnectDialog() {
       <ConnectErrorDialog />
     </>
   )
-}
-
-function ConnectHint({ status }: { status: ConnectStatus }) {
-  if (status === 'not-ready' || status === 'connecting') {
-    return (
-      <p className="flex items-center gap-2 text-muted-foreground">
-        <Spinner aria-hidden />
-        {status === 'not-ready' ? '正在准备...' : '正在连接...'}
-      </p>
-    )
-  }
-  if (status === 'error') {
-    return (
-      <p role="alert" className="flex items-center gap-2 text-destructive">
-        <RiErrorWarningLine className="size-4" />
-        连接失败，请重试
-      </p>
-    )
-  }
-  return null
 }

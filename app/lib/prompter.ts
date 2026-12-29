@@ -1,4 +1,4 @@
-import { sendAction } from '~/lib/connect'
+import { sendTo } from '~/lib/connect'
 import { triggerAction } from '~/lib/coreState'
 import { $displayChanges, applyDisplay } from '~/stores/display'
 import { $deviceRole, $setlist } from '~/stores/setlist'
@@ -53,12 +53,12 @@ export const updateDisplay = (values: Partial<DisplaySettings>) => {
   else applyDisplay(changes, true)
 }
 
-/** 连上新设备时补发歌单；显示设置只由遥控器补发 */
-export const pushPrompterState = () => {
+/** 接通一台设备时补发歌单；显示设置只由遥控器补发 */
+export const pushPrompterState = (to: string) => {
   const setlist = $setlist.get()
   const from = $deviceRole.get()
-  if (setlist.id) sendAction({ type: 'set_setlist', payload: { ...setlist, from } })
+  if (setlist.id) sendTo(to, { type: 'set_setlist', payload: { ...setlist, from } })
   if (from === 'controller') {
-    sendAction({ type: 'set_display', payload: { changes: $displayChanges.get(), live: false } })
+    sendTo(to, { type: 'set_display', payload: { changes: $displayChanges.get(), live: false } })
   }
 }

@@ -16,7 +16,6 @@ export const $currentSongData = computed([$currentSongId, $allDataDict, $singleT
   if (!songId) {
     return null
   }
-  console.log('dict', dict[songId])
   return dict[songId] || null
 })
 

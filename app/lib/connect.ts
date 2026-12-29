@@ -1,5 +1,5 @@
-import type { Peer, PeerOptions, DataConnection } from 'peerjs'
-import { setConnectStatus, $connectErrorMessage, $roomIdList, updateRoomStatus } from '~/stores/connect'
+import { Peer, type DataConnection, type PeerOptions } from 'peerjs'
+import { $connectErrorMessage, $serverStatus, setConnectStatus } from '~/stores/connect'
 import type { StateAction } from '~/types'
 
 export const getServerOptions = () => {
@@ -11,12 +11,18 @@ export const getServerOptions = () => {
       host,
       port: Number(port),
       secure: !isIp,
-      config: import.meta.env.PUBLIC_STUN_HOST ? {
-        iceServers: [
-          { url: import.meta.env.PUBLIC_STUN_HOST },
-          { url: import.meta.env.PUBLIC_TURN_HOST, username: import.meta.env.PUBLIC_TURN_USERNAME, credential: import.meta.env.PUBLIC_TURN_PASSWORD },
-        ],
-      } : undefined,
+      config: import.meta.env.PUBLIC_STUN_HOST
+        ? {
+            iceServers: [
+              { url: import.meta.env.PUBLIC_STUN_HOST },
+              {
+                url: import.meta.env.PUBLIC_TURN_HOST,
+                username: import.meta.env.PUBLIC_TURN_USERNAME,
+                credential: import.meta.env.PUBLIC_TURN_PASSWORD,
+              },
+            ],
+          }
+        : undefined,
     } as PeerOptions
   }
   return {
@@ -24,94 +30,6 @@ export const getServerOptions = () => {
     port: 443,
     secure: true,
   } as PeerOptions
-}
-
-// Includes pending channels so a second pairing cannot start another dial.
-const channels = new Map<string, { conn: DataConnection; finish: (failed: boolean) => void }>()
-const retries = new Map<string, ReturnType<typeof setTimeout>>()
-const seen = new Set<string>()
-const sender = Math.random().toString(36).slice(2)
-let sequence = 0
-
-const remember = (id: string) => {
-  seen.add(id)
-  if (seen.size > 4096) seen.delete(seen.values().next().value!)
-}
-
-const broadcast = (action: StateAction, except?: DataConnection) => {
-  for (const { conn } of channels.values()) {
-    if (conn.open && conn !== except) conn.send(action)
-  }
-}
-
-export const sendAction = (action: StateAction, except?: DataConnection) => {
-  const messageId = sender + '-' + ++sequence
-  remember(messageId)
-  broadcast({ ...action, messageId }, except)
-}
-
-export const refreshConnectStatus = (fallback: 'ready' | 'error' = 'ready') => {
-  const connected = Array.from(channels.values()).some(({ conn }) => conn.open)
-  setConnectStatus(connected ? 'connected' : channels.size || retries.size ? 'connecting' : fallback)
-}
-
-export const trackChannel = (
-  conn: DataConnection,
-  onOpen: () => void,
-  onData: (action: StateAction) => void,
-  onEnd: (failed: boolean) => void,
-) => {
-  const current = () => channels.get(conn.peer)?.conn === conn
-  const finish = (failed: boolean) => {
-    if (!current()) return
-    clearTimeout(timeout)
-    channels.delete(conn.peer)
-    conn.close()
-    onEnd(failed)
-  }
-  const timeout = setTimeout(() => finish(true), 15000)
-  channels.set(conn.peer, { conn, finish })
-  conn.on('open', () => {
-    clearTimeout(timeout)
-    if (!current()) return conn.close()
-    onOpen()
-  })
-  conn.on('close', () => finish(false))
-  conn.on('error', () => finish(true))
-  conn.on('data', data => {
-    if (!current()) return
-    const action = data as StateAction
-    const id = action.messageId
-    if (id && seen.has(id)) return
-    if (id) remember(id)
-    onData(action)
-    if (id) broadcast(action, conn)
-    else sendAction(action, conn)
-  })
-}
-
-export const hasChannel = (roomId: string) => channels.has(roomId)
-
-export const closeChannel = (roomId: string) => {
-  channels.get(roomId)?.finish(false)
-}
-
-export const retryRoom = (roomId: string, dial: (roomId: string) => void) => {
-  if (retries.has(roomId) || !$roomIdList.get().includes(roomId)) return
-  updateRoomStatus(roomId, 'connecting')
-  retries.set(roomId, setTimeout(() => {
-    retries.delete(roomId)
-    if ($roomIdList.get().includes(roomId)) dial(roomId)
-  }, 3000))
-}
-
-export const forgetRoom = (roomId: string) => {
-  $roomIdList.set($roomIdList.get().filter(id => id !== roomId))
-  sessionStorage.setItem('controllerRoomId', $roomIdList.get().join(','))
-  clearTimeout(retries.get(roomId))
-  retries.delete(roomId)
-  closeChannel(roomId)
-  refreshConnectStatus()
 }
 
 export const getCustomPeerHost = () => {
@@ -132,40 +50,218 @@ export const promptCustomPeerHost = () => {
   setCustomPeerHost(prompt('更换一个 Peer 服务器，请确保两端的服务器一致。', getCustomPeerHost() || ''))
 }
 
-export const handlePeer = (peer: Peer) => {
-  peer.on('disconnected', (err) => {
-    console.log('peer disconnected', err)
-    if ($connectErrorMessage.get()) {
-      return
-    }
+// ---- 数据通道 ----
+
+/** closed：通道断开；not-found：服务器说对方不在线；timeout：一直没能建立直连 */
+export type EndReason = 'closed' | 'not-found' | 'timeout'
+
+// Includes pending channels so a second pairing cannot start another dial.
+const channels = new Map<string, { conn: DataConnection; finish: (reason: EndReason) => void }>()
+const seen = new Set<string>()
+const sender = Math.random().toString(36).slice(2)
+let sequence = 0
+
+const remember = (id: string) => {
+  seen.add(id)
+  if (seen.size > 4096) seen.delete(seen.values().next().value!)
+}
+
+const stamp = (action: StateAction): StateAction => {
+  const messageId = sender + '-' + ++sequence
+  remember(messageId)
+  return { ...action, messageId }
+}
+
+const broadcast = (action: StateAction, except?: string) => {
+  for (const [id, { conn }] of channels) {
+    if (conn.open && id !== except) conn.send(action)
+  }
+}
+
+/** 发给所有已连接的设备 */
+export const sendAction = (action: StateAction, except?: string) => broadcast(stamp(action), except)
+
+/** 只发给一台设备 */
+export const sendTo = (id: string, action: StateAction) => {
+  const conn = channels.get(id)?.conn
+  if (conn?.open) conn.send(stamp(action))
+}
+
+export const refreshConnectStatus = () => {
+  const list = Array.from(channels.values())
+  const server = $serverStatus.get()
+  if (list.some(({ conn }) => conn.open)) setConnectStatus('connected')
+  else if (list.length) setConnectStatus('connecting')
+  else setConnectStatus(server === 'ready' ? 'ready' : server === 'connecting' ? 'not-ready' : 'error')
+}
+
+export const trackChannel = (
+  conn: DataConnection,
+  onOpen: () => void,
+  /** 返回 true 表示消息有效，要转发给其他设备 */
+  onData: (action: StateAction) => boolean,
+  onEnd: (reason: EndReason) => void
+) => {
+  const current = () => channels.get(conn.peer)?.conn === conn
+  const finish = (reason: EndReason) => {
+    if (!current()) return
+    clearTimeout(timeout)
+    channels.delete(conn.peer)
+    conn.close()
+    onEnd(reason)
     refreshConnectStatus()
-    setTimeout(() => {
-      if (peer.destroyed || !peer.disconnected) return
-      console.log('reconnecting...')
-      peer.reconnect()
-    }, 500)
+  }
+  const timeout = setTimeout(() => finish('timeout'), 15000)
+  channels.set(conn.peer, { conn, finish })
+  refreshConnectStatus()
+  conn.on('open', () => {
+    clearTimeout(timeout)
+    if (!current()) return conn.close()
+    onOpen()
+    refreshConnectStatus()
   })
-  peer.on('error', (err) => {
-    if (err.type === 'peer-unavailable') {
-      const roomId = err.message.match(/^Could not connect to peer (.+)$/)?.[1]
-      const channel = roomId && channels.get(roomId)
-      if (channel && !channel.conn.open) channel.finish(true)
-      return
-    }
-    refreshConnectStatus('error')
-    console.log('peer error', err)
-    const fatalErrorMessage = {
-      'browser-incompatible': '当前浏览器不支持连接功能，请尝试更换浏览器或使用单机模式。',
-      'invalid-id': null,
-      'invalid-key': null,
-      'ssl-unavailable': null,
-      'server-error': '服务器错误，请稍后再试。',
-      'socket-error': null,
-      'socket-closed': null,
-      'unavailable-id': null,
-    } as Record<string, string | null>
-    if (Object.keys(fatalErrorMessage).includes(err.type)) {
-      $connectErrorMessage.set(fatalErrorMessage[err.type] || err.message)
-    }
+  conn.on('close', () => finish('closed'))
+  conn.on('error', () => finish(conn.open ? 'closed' : 'timeout'))
+  conn.on('data', (data) => {
+    if (!current()) return
+    const action = data as StateAction
+    const id = action.messageId
+    if (id && seen.has(id)) return
+    if (id) remember(id)
+    if (!onData(action)) return
+    if (id) broadcast(action, conn.peer)
+    else sendAction(action, conn.peer)
   })
+}
+
+export const hasChannel = (id: string) => channels.has(id)
+
+export const closeChannel = (id: string) => channels.get(id)?.finish('closed')
+
+/** 有通道正在建立。此时不能断开服务器，否则握手会中断。 */
+export const isDialing = () => Array.from(channels.values()).some(({ conn }) => !conn.open)
+
+/** 还没发出去的数据量，大图片在慢网络上要传一阵子 */
+export const pendingBytes = (id: string) => {
+  const conn = channels.get(id)?.conn as (DataConnection & { bufferSize?: number }) | undefined
+  return (conn?.dataChannel?.bufferedAmount ?? 0) + (conn?.bufferSize ?? 0)
+}
+
+// ---- 配对服务器 ----
+
+const fatalErrorMessage: Record<string, string> = {
+  'browser-incompatible': '当前浏览器不支持连接功能，请尝试更换浏览器或使用单机模式。',
+  'invalid-id': '设备 ID 无效，请刷新页面重试。',
+  'invalid-key': '配对服务器拒绝了连接，请更换 Peer 服务器。',
+  'ssl-unavailable': '配对服务器不支持加密连接，请更换 Peer 服务器。',
+}
+
+/**
+ * 保持和配对服务器的连接，断开后一直重试，包括 PeerJS 首次连接失败后销毁 Peer 的情况。
+ * 已建立的数据通道不经过服务器，重连服务器时不受影响。
+ */
+export const startPeer = ({
+  getId,
+  onOpen,
+  onConnection,
+  onIdTaken,
+}: {
+  getId: () => string
+  onOpen: (id: string) => void
+  onConnection?: (conn: DataConnection) => void
+  onIdTaken?: () => void
+}) => {
+  let peer: Peer | undefined
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let failures = 0
+  let opened = false
+  let stopped = false
+
+  const setServerStatus = (status: ReturnType<typeof $serverStatus.get>) => {
+    $serverStatus.set(status)
+    refreshConnectStatus()
+  }
+
+  const create = () => {
+    const created = new Peer(getId(), getServerOptions())
+    created.on('open', (id) => {
+      if (created !== peer || created.destroyed) return
+      clearTimeout(timer)
+      failures = 0
+      opened = true
+      setServerStatus('ready')
+      onOpen(id)
+    })
+    created.on('connection', (conn) => onConnection?.(conn))
+    created.on('disconnected', () => {
+      if (stopped || created !== peer) return
+      clearTimeout(timer)
+      timer = setTimeout(connect, Math.min(500 * 2 ** failures, 5000))
+      failures++
+    })
+    created.on('error', (err) => {
+      if (stopped || created !== peer) return
+      if (err.type === 'peer-unavailable') {
+        const id = err.message.match(/^Could not connect to peer (.+)$/)?.[1]
+        const channel = id && channels.get(id)
+        if (channel && !channel.conn.open) channel.finish('not-found')
+        return
+      }
+      console.log('peer error', err)
+      if (err.type in fatalErrorMessage) {
+        stop()
+        setServerStatus('failed')
+        $connectErrorMessage.set(fatalErrorMessage[err.type])
+      } else if (err.type === 'unavailable-id') {
+        onIdTaken?.()
+        setServerStatus('id-taken')
+      } else if (!created.open && $serverStatus.get() !== 'id-taken') {
+        setServerStatus('retrying')
+      }
+    })
+    return created
+  }
+
+  // destroy 会关掉所有数据通道，登记成功过的 Peer 只能断开重连
+  const giveUp = () => (opened ? peer?.disconnect() : peer?.destroy())
+
+  const connect = () => {
+    clearTimeout(timer)
+    if (stopped || peer?.open) return
+    if (peer?.disconnected && !peer.destroyed) peer.reconnect()
+    else {
+      opened = false
+      peer = create()
+    }
+    // 服务器一直不应答时 PeerJS 不会报错
+    timer = setTimeout(() => {
+      setServerStatus('retrying')
+      giveUp()
+    }, 10000)
+  }
+
+  /** 断开服务器后重新登记，已建立的数据通道不受影响 */
+  const refresh = () => {
+    if (!peer) return
+    if (peer.disconnected) connect()
+    else if (peer.open) peer.disconnect()
+    else giveUp()
+  }
+  const stop = () => {
+    stopped = true
+    clearTimeout(timer)
+    window.removeEventListener('online', refresh)
+    peer?.destroy()
+  }
+
+  window.addEventListener('online', refresh)
+  // 延后一个任务再创建：StrictMode 会立刻卸载重挂一次，不能让服务器上留下两个 Peer
+  timer = setTimeout(connect)
+
+  return {
+    isOpen: () => !!peer?.open,
+    connect: (id: string) => (peer?.open ? peer.connect(id, { reliable: true }) : undefined),
+    refresh,
+    stop,
+  }
 }
