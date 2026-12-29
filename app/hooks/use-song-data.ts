@@ -1,18 +1,14 @@
 import { useEffect } from 'react'
-import { fetchAndUpdateData, loadStorageData } from '~/lib/data'
+import { loadDataset } from '~/lib/data'
 import { $dataset } from '~/stores/coreState'
 import { loadPersistentFav } from '~/stores/favList'
 
-/** 载入收藏和曲库：先用本地缓存，再在每个曲库首次使用时从网络更新。 */
+/** 载入收藏和曲库，并在曲库切换时重新载入。 */
 export function useSongData() {
   useEffect(() => {
-    const fetchedDatasets = new Set<string>()
     loadPersistentFav()
-    return $dataset.subscribe(async (dataset) => {
-      await loadStorageData(dataset)
-      if (!fetchedDatasets.has(dataset) && (await fetchAndUpdateData(dataset))) {
-        fetchedDatasets.add(dataset)
-      }
+    return $dataset.subscribe((dataset) => {
+      loadDataset(dataset)
     })
   }, [])
 }

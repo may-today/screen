@@ -1,3 +1,4 @@
+import { $dataset } from '~/stores/coreState'
 import { $allDataDict, $metaGroupList, setDataDownloadStatus } from '~/stores/data'
 import type { SongMeta, SongDetail, SearchItem } from '~/types'
 import { datasetConfig } from '~/lib/dataset'
@@ -37,32 +38,47 @@ const generateMetaGroupList = (list: SongDetail[]) => {
   return groupList
 }
 
-export const loadStorageData = async (dataset: string) => {
-  const allSongData = localStorage.getItem(`data_${dataset}`) || null
-  if (!allSongData) {
-    saveAndParseDetailList([])
-    return
+const downloaded = new Map<string, SongDetail[]>()
+const downloading = new Set<string>()
+
+const readStorage = (dataset: string): SongDetail[] => {
+  try {
+    return JSON.parse(localStorage.getItem(`data_${dataset}`) || '[]')
+  } catch {
+    return []
   }
-  const allSongDataParsed = JSON.parse(allSongData)
-  saveAndParseDetailList(allSongDataParsed)
 }
 
-export const fetchAndUpdateData = async (dataset: string) => {
+/**
+ * 切换到一个曲库：先用本地缓存，每个曲库首次使用时再从网络更新。
+ * 返回时用户可能已经换了曲库，所以只有仍被选中的曲库才能更新界面。
+ */
+export const loadDataset = async (dataset: string) => {
+  const isCurrent = () => $dataset.get() === dataset
+  const ready = downloaded.get(dataset)
+  saveAndParseDetailList(ready ?? readStorage(dataset))
+  if (ready) {
+    setDataDownloadStatus('ready')
+    return
+  }
   setDataDownloadStatus('downloading')
-  const datasetUrl = datasetConfig[dataset]?.downUrl || null
-  if (!datasetUrl) {
-    setDataDownloadStatus('error')
-    return false
+  if (downloading.has(dataset)) return
+  downloading.add(dataset)
+  const list: SongDetail[] | null = await fetch(datasetConfig[dataset]?.downUrl, { signal: AbortSignal.timeout(30000) })
+    .then((res) => (res.ok ? res.json() : null))
+    .catch(() => null)
+  downloading.delete(dataset)
+  if (list) {
+    downloaded.set(dataset, list)
+    try {
+      localStorage.setItem(`data_${dataset}`, JSON.stringify(list))
+    } catch (err) {
+      console.warn('曲库缓存写入失败', err)
+    }
   }
-  const allSongData: SongDetail[] = await fetch(datasetUrl).then(res => res.json()).catch(() => null)
-  if (!allSongData) {
-    setDataDownloadStatus('error')
-    return false
-  }
-  setDataDownloadStatus('done')
-  saveAndParseDetailList(allSongData)
-  localStorage.setItem(`data_${dataset}`, JSON.stringify(allSongData))
-  return true
+  if (!isCurrent()) return
+  if (list) saveAndParseDetailList(list)
+  setDataDownloadStatus(list ? 'done' : 'error')
 }
 
 export const searchByString = (str: string, list: SongDetail[]) => {
