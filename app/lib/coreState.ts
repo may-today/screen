@@ -177,6 +177,7 @@ const setSongId = (id: string | null) => {
   }
 }
 
+/** 手动翻句即接管：停下自动翻句，计时对准这一句，继续后从这里接着走 */
 const setLyricIndex = (index: number) => {
   if (!$currentSongId.get()) {
     return
@@ -186,16 +187,13 @@ const setLyricIndex = (index: number) => {
     $currentLyricIndex.set(index)
     return
   }
-  $currentLyricIndex.set(index)
+  $timeServer.pause()
   const timeline = $currentTimelineData.get()
-  const targetStartTime = timeline[index]?.startTime
-  if (targetStartTime != null && targetStartTime >= 0) {
-    $timeServer.$currentTime.set(targetStartTime)
-    if ($autoPlay.get()) {
-      $timeServer.pause()
-      $timeServer.start()
-    }
-  }
+  // 没有时间的句子对准它前面最近一句有时间的
+  const anchor = timeline.slice(0, index + 1).filter((line) => line.startTime >= 0).at(-1)
+  if (anchor) $timeServer.$currentTime.set(anchor.startTime)
+  // 必须在对时之后：同一秒有多句时，对时会把当前句带到最后一句
+  $currentLyricIndex.set(index)
 }
 
 const setStartPause = (status: 'start' | 'pause') => {

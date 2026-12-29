@@ -15,12 +15,13 @@ export function TimerButton({ className }: { className?: string }) {
 
   return (
     <Button
-      variant="ghost"
+      variant={isTimerRunning ? 'ghost' : 'secondary'}
       className={className}
       title={isTimerRunning ? '暂停计时' : '继续计时'}
       onClick={() => triggerAction({ type: 'set_start_pause', payload: isTimerRunning ? 'pause' : 'start' })}
     >
       {isTimerRunning ? <RiPlayLine data-icon="inline-start" /> : <RiPauseLine data-icon="inline-start" />}
+      {!isTimerRunning && '已暂停'}
       <span className="tabular-nums">{parseTime(currentTime)}</span>
     </Button>
   )
