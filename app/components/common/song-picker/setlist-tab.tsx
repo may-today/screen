@@ -1,26 +1,21 @@
 import { useStore } from '@nanostores/react'
-import { RiArrowDownLine, RiArrowUpLine, RiDeleteBinLine, RiListOrdered2 } from '@remixicon/react'
+import { RiAddLine, RiArrowDownLine, RiArrowUpLine, RiDeleteBinLine } from '@remixicon/react'
 import { useState } from 'react'
-import { ListButton } from '~/components/common/list-button'
+import { SongRow } from '~/components/common/song-picker/song-row'
 import { Button } from '~/components/ui/button'
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '~/components/ui/empty'
+import { Empty } from '~/components/ui/empty'
 import { toast } from '~/components/ui/toast'
 import { clearSetlist, moveSetlistItem, playSetlistItem, removeFromSetlist } from '~/lib/prompter'
+import { cn } from '~/lib/utils'
 import { $setlist, $setlistItemId, $setlistSaved } from '~/stores/setlist'
-import { $sidebarOpen } from '~/stores/ui'
 import type { SetlistItem } from '~/types'
 
-export function SetlistTab() {
+export function SetlistTab({ onFind }: { onFind: () => void }) {
   const { items } = useStore($setlist)
   const currentItemId = useStore($setlistItemId)
   const saved = useStore($setlistSaved)
   // 平时点歌名就切歌；排序和移出只在编排时出现，避免演出中误触
   const [editing, setEditing] = useState(false)
-
-  const handleSelect = (item: SetlistItem) => {
-    playSetlistItem(item)
-    $sidebarOpen.set(false)
-  }
 
   const handleClear = () => {
     const undo = clearSetlist()
@@ -31,84 +26,81 @@ export function SetlistTab() {
   if (!items.length) {
     return (
       <Empty className="min-h-0">
-        <EmptyHeader>
-          <EmptyTitle>还没有演出歌单</EmptyTitle>
-          <EmptyDescription>在曲库、网络搜索或收藏里把歌加入歌单，演出时按顺序切到下一首</EmptyDescription>
-        </EmptyHeader>
+        <Button variant="outline" onClick={onFind}>
+          <RiAddLine data-icon="inline-start" />
+          加歌
+        </Button>
       </Empty>
     )
   }
 
+  const currentIndex = items.findIndex((item) => item.id === currentItemId)
+
   return (
     <>
-      <div className="min-h-0 flex-1 overflow-y-auto p-2">
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-width:none]">
         {items.map((item, index) => (
-          <div key={item.id} className="flex items-center">
-            <ListButton
-              active={item.id === currentItemId}
-              disabled={editing}
-              className="min-w-0 flex-1 disabled:opacity-100"
-              onClick={() => handleSelect(item)}
-            >
-              <span className="w-6 text-muted-foreground tabular-nums">{index + 1}</span>
-              <span className="min-w-0 flex-1">
-                {item.song.title}{' '}
-                <span className="text-xs font-normal text-muted-foreground">
-                  {item.song.meta?.artist || item.song.meta?.album}
-                </span>
-              </span>
-            </ListButton>
-            {editing && (
-              <>
-                <Button
-                  variant="ghost"
-                  size="icon-lg"
-                  disabled={index === 0}
-                  aria-label={`上移：${item.song.title}`}
-                  onClick={() => moveSetlistItem(index, -1)}
-                >
-                  <RiArrowUpLine />
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="icon-lg"
-                  disabled={index === items.length - 1}
-                  aria-label={`下移：${item.song.title}`}
-                  onClick={() => moveSetlistItem(index, 1)}
-                >
-                  <RiArrowDownLine />
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="icon-lg"
-                  aria-label={`移出歌单：${item.song.title}`}
-                  onClick={() => removeFromSetlist(item.id)}
-                >
-                  <RiDeleteBinLine />
-                </Button>
-              </>
-            )}
-          </div>
+          <SongRow
+            key={item.id}
+            active={index === currentIndex}
+            disabled={editing}
+            className={cn('disabled:opacity-100', index < currentIndex && 'text-muted-foreground')}
+            onClick={() => playSetlistItem(item)}
+            action={editing && <EditButtons index={index} count={items.length} item={item} />}
+          >
+            <span className="w-5 shrink-0 text-[0.8125rem] text-muted-foreground tabular-nums in-aria-[current=true]:text-highlight">
+              {index + 1}
+            </span>
+            {item.song.title}
+          </SongRow>
         ))}
       </div>
-      <div className="flex items-center gap-1 p-2 pl-4">
-        {saved ? (
-          <span className="flex-1 text-sm text-muted-foreground">{items.length} 首 · 歌词已存到本机</span>
-        ) : (
-          <span role="alert" className="flex-1 text-sm text-destructive">
-            本机存储已满，刷新后歌单会丢失
-          </span>
-        )}
+      <div className="flex items-center gap-2 border-t p-3">
+        <span role="alert" className="flex-1 text-destructive">
+          {!saved && '本机存储已满，刷新后歌单会丢失'}
+        </span>
         {editing && (
           <Button variant="destructive" onClick={handleClear}>
             清空
           </Button>
         )}
-        <Button variant={editing ? 'default' : 'ghost'} onClick={() => setEditing(!editing)}>
-          {!editing && <RiListOrdered2 data-icon="inline-start" />}
+        <Button variant="outline" onClick={() => setEditing(!editing)}>
           {editing ? '完成' : '编排'}
         </Button>
       </div>
+    </>
+  )
+}
+
+function EditButtons({ index, count, item }: { index: number; count: number; item: SetlistItem }) {
+  return (
+    <>
+      <Button
+        variant="ghost"
+        size="icon-lg"
+        disabled={index === 0}
+        aria-label={`上移：${item.song.title}`}
+        onClick={() => moveSetlistItem(index, -1)}
+      >
+        <RiArrowUpLine />
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon-lg"
+        disabled={index === count - 1}
+        aria-label={`下移：${item.song.title}`}
+        onClick={() => moveSetlistItem(index, 1)}
+      >
+        <RiArrowDownLine />
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon-lg"
+        aria-label={`移出歌单：${item.song.title}`}
+        onClick={() => removeFromSetlist(item.id)}
+      >
+        <RiDeleteBinLine />
+      </Button>
     </>
   )
 }

@@ -27,7 +27,7 @@ export function FitText({
         el.style.fontSize = `${size}px`
         return el.offsetHeight <= height && el.scrollWidth <= el.clientWidth
       }
-      let high = Math.floor((Math.min(window.innerWidth, window.innerHeight) * vmin * fontScale) / 100)
+      let high = Math.floor((Math.min(area.clientWidth, area.clientHeight) * vmin * fontScale) / 100)
       if (fits(high)) return
       let low = minFontSize
       while (high - low > 1) {
@@ -47,19 +47,14 @@ export function FitText({
   })
 
   return (
-    <div
-      ref={ref}
-      className={cn('text-center text-balance', className)}
-      style={{ lineHeight }}
-      {...props}
-    >
+    <div ref={ref} className={cn('text-center text-balance', className)} style={{ lineHeight }} {...props}>
       {typeof children === 'string' ? <Phrases text={children} /> : children}
     </div>
   )
 }
 
 /** 优先在空格处换行；单个短句放不进一行时均匀断开，不把最后一个字甩到下一行 */
-function Phrases({ text }: { text: string }) {
+export function Phrases({ text }: { text: string }) {
   // 歌词里连续的空格存成了不换行空格，同样当作短句之间的间隔
   return text.split(/[ \u00a0]+/).map((phrase, index) => (
     <Fragment key={index}>

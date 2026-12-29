@@ -1,5 +1,5 @@
 import { $dataset } from '~/stores/coreState'
-import { $allDataDict, $metaGroupList, setDataDownloadStatus } from '~/stores/data'
+import { $allDataDict, $dataDownloadStatus, $metaGroupList } from '~/stores/data'
 import type { SongMeta, SongDetail, SearchItem } from '~/types'
 import { datasetConfig } from '~/lib/dataset'
 
@@ -58,10 +58,10 @@ export const loadDataset = async (dataset: string) => {
   const ready = downloaded.get(dataset)
   saveAndParseDetailList(ready ?? readStorage(dataset))
   if (ready) {
-    setDataDownloadStatus('ready')
+    $dataDownloadStatus.set('ready')
     return
   }
-  setDataDownloadStatus('downloading')
+  $dataDownloadStatus.set('downloading')
   if (downloading.has(dataset)) return
   downloading.add(dataset)
   const list: SongDetail[] | null = await fetch(datasetConfig[dataset]?.downUrl, { signal: AbortSignal.timeout(30000) })
@@ -78,7 +78,7 @@ export const loadDataset = async (dataset: string) => {
   }
   if (!isCurrent()) return
   if (list) saveAndParseDetailList(list)
-  setDataDownloadStatus(list ? 'done' : 'error')
+  $dataDownloadStatus.set(list ? 'done' : 'error')
 }
 
 export const searchByString = (str: string, list: SongDetail[]) => {

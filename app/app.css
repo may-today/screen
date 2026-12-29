@@ -6,11 +6,22 @@
 @import "@fontsource-variable/inter";
 
 @custom-variant dark (&:is(.dark *));
+/* 遥控界面的布局由 useConsoleLayout 决定：三栏、矮横屏，其余为手机单栏 */
+@custom-variant wide (&:is([data-layout=wide] *));
+@custom-variant short (&:is([data-layout=short] *));
 
 @theme inline {
   --font-heading: var(--font-sans);
   --font-sans: 'Inter Variable', sans-serif;
   --color-highlight: var(--highlight);
+  --color-soft: var(--soft);
+  --color-disabled: var(--disabled);
+  --color-border-strong: var(--border-strong);
+  --color-well: var(--well);
+  --color-hairline: var(--hairline);
+  --shadow-key: inset 0 1px #ffffff12, 0 1px 2px #0007;
+  --shadow-pressed: inset 0 1px 3px #0009;
+  --shadow-panel: inset 0 1px #ffffff0f, 0 -12px 40px #0009;
   --color-success: var(--success);
   --color-warning: var(--warning);
   --color-ring: var(--ring);
@@ -41,52 +52,43 @@
 }
 
 :root {
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-  --radius: 0.625rem;
-  --highlight: oklch(0.5 0.134 242.749);
-  --success: oklch(0.596 0.145 163.225);
-  --warning: oklch(0.666 0.179 58.318);
+  --background: #111;
+  --foreground: #ededed;
+  --card: #191919;
+  --card-foreground: #ededed;
+  --popover: #191919;
+  --popover-foreground: #ededed;
+  --primary: #ededed;
+  --primary-foreground: #121212;
+  --secondary: #232323;
+  --secondary-foreground: #ededed;
+  --muted: #232323;
+  --muted-foreground: #959595;
+  --accent: #2e2e2e;
+  --accent-foreground: #ededed;
+  --destructive: #ff8d7e;
+  --border: #333;
+  --input: #333;
+  --ring: #7dd3fc;
+  --radius: 0.6875rem;
+  --highlight: #7dd3fc;
+  --success: #ededed;
+  --warning: #959595;
+  --border-strong: #4a4a4a;
+  --soft: #c2c2c2;
+  --disabled: #6b6b6b;
+  /* 凹下去的底，用于输入框和标签槽 */
+  --well: #101010;
+  /* 列表内的分割线，比面板边框更轻 */
+  --hairline: #262626;
 }
 
-.dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --highlight: oklch(0.828 0.111 230.318);
-  --success: oklch(0.765 0.177 163.223);
-  --warning: oklch(0.828 0.189 84.429);
-  --ring: oklch(0.556 0 0);
+/* 按键表面：受光的上沿加细微渐变 */
+@utility bg-key {
+  background-image: linear-gradient(#292929, #202020);
+}
+@utility bg-key-strong {
+  background-image: linear-gradient(#383838, #2b2b2b);
 }
 
 @layer base {
@@ -102,5 +104,21 @@
   }
   html {
     @apply font-sans;
+  }
+}
+
+/* 提示浮在操作区上方，不挡翻句按钮；屏幕端靠右，不挡观众看的歌词 */
+:root:has([data-layout="phone"]) {
+  --toast-bottom: 17rem;
+}
+:root:has([data-layout="wide"]) {
+  --toast-bottom: 13.5rem;
+}
+:root:has([data-layout="short"]) [data-slot="toast-region"] {
+  margin-right: 19.5rem;
+}
+@media (width >= 640px) {
+  :root:has([data-page="screen"]) [data-slot="toast-region"] {
+    margin-right: 1.5rem;
   }
 }

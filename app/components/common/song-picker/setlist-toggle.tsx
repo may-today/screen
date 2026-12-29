@@ -26,7 +26,7 @@ export function SetlistToggle({
       aria-label={`${item ? '移出歌单' : '加入歌单'}：${song.title}`}
       onClick={() => (item ? removeFromSetlist(item.id) : onAdd())}
     >
-      {item ? <RiCheckLine className="text-success" /> : <RiPlayListAddLine className="text-muted-foreground" />}
+      {item ? <RiCheckLine className="text-highlight" /> : <RiPlayListAddLine />}
     </Button>
   )
 }

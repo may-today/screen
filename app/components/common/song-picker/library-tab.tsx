@@ -1,9 +1,11 @@
 import { useStore } from '@nanostores/react'
-import { RiArrowDownSLine, RiSearchLine, RiSortDesc } from '@remixicon/react'
+import { RiArrowDownSLine, RiListOrdered2, RiSearchLine } from '@remixicon/react'
 import { type KeyboardEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { ListButton } from '~/components/common/list-button'
+import { IndexNav } from '~/components/common/song-picker/index-nav'
 import { SetlistToggle } from '~/components/common/song-picker/setlist-toggle'
+import { SongRow } from '~/components/common/song-picker/song-row'
 import { Button } from '~/components/ui/button'
+import { Empty, EmptyContent, EmptyDescription } from '~/components/ui/empty'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -11,15 +13,16 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from '~/components/ui/dropdown-menu'
-import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '~/components/ui/input-group'
+import { InputGroup, InputGroupAddon, InputGroupInput } from '~/components/ui/input-group'
+import { Spinner } from '~/components/ui/spinner'
 import { triggerAction } from '~/lib/coreState'
-import { searchByString } from '~/lib/data'
+import { loadDataset, searchByString } from '~/lib/data'
 import { datasetConfig } from '~/lib/dataset'
-import { addToSetlist } from '~/lib/prompter'
+import { addToSetlist, switchSong } from '~/lib/prompter'
+import { cn } from '~/lib/utils'
 import { $dataset } from '~/stores/coreState'
-import { $allDataDict, $currentSongData, $metaGroupList } from '~/stores/data'
+import { $allDataDict, $currentSongData, $dataDownloadStatus, $metaGroupList } from '~/stores/data'
 import { isSameSong } from '~/stores/setlist'
-import { $sidebarOpen } from '~/stores/ui'
 import type { GroupListItem, SongDetail } from '~/types'
 
 type SortMode = 'name' | 'year' | 'album'
@@ -52,7 +55,7 @@ const groupSongs = (songs: SongDetail[], mode: 'year' | 'album') => {
   return result
 }
 
-export function LibraryTab() {
+export function LibraryTab({ onSearchWeb }: { onSearchWeb: (keyword: string) => void }) {
   const allDataDict = useStore($allDataDict)
   const metaGroupList = useStore($metaGroupList)
   const currentSong = useStore($currentSongData)
@@ -75,58 +78,76 @@ export function LibraryTab() {
 
   // 连同歌词一起发送，之后切换曲库不影响正在唱的歌
   const handleSelect = (song: SongDetail) => {
-    triggerAction({ type: 'set_single_track', payload: song })
-    $sidebarOpen.set(false)
+    switchSong(song)
     setKeyword('')
   }
 
   const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Escape' && keyword) {
-      e.stopPropagation()
+      // 只清空搜索，不关闭面板
+      e.preventDefault()
       setKeyword('')
     } else if (e.key === 'Enter') {
       e.currentTarget.blur()
     }
   }
 
+  const jumpTo = (letter: string) => {
+    const list = scrollRef.current!
+    const section = Array.from(list.children).find((el) => (el as HTMLElement).dataset.group === letter)
+    if (section) list.scrollTop = (section as HTMLElement).offsetTop
+  }
+
+  const renderRow = (song: SongDetail, matchLines?: string) => (
+    <SongRow
+      key={song.slug}
+      active={!!currentSong && isSameSong(song, currentSong)}
+      className="flex-col items-start justify-center gap-0.5"
+      onClick={() => handleSelect(song)}
+      action={<SetlistToggle song={song} onAdd={() => addToSetlist([song])} />}
+    >
+      {song.title}
+      {matchLines && <span className="line-clamp-2 text-xs text-muted-foreground">{matchLines}</span>}
+    </SongRow>
+  )
+
+  const showIndex = !keyword && sortMode === 'name' && groupList.length > 1
+
   return (
     <>
-      <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto p-2">
-        {keyword
-          ? searchResult.map((song) => (
-              <div key={song.slug} className="flex items-center">
-                <ListButton
-                  active={!!currentSong && isSameSong(song.data, currentSong)}
-                  className="min-w-0 flex-1 flex-col items-start gap-0.5"
-                  onClick={() => handleSelect(song.data)}
-                >
-                  <span>{song.data.title}</span>
-                  <span className="line-clamp-5 text-xs font-normal text-muted-foreground">{song.matchLines}</span>
-                  <span className="line-clamp-5 text-xs font-normal text-highlight/60">{song.highlightLines}</span>
-                </ListButton>
-                <SetlistToggle song={song.data} onAdd={() => addToSetlist([song.data])} />
-              </div>
-            ))
-          : groupList.map((group) => (
-              <section key={group.index}>
-                <h2 className="px-3 py-1 text-sm font-medium text-highlight">{group.index}</h2>
-                {group.list.map((song) => (
-                  <div key={song.slug} className="flex items-center">
-                    <ListButton
-                      active={!!currentSong && isSameSong(song, currentSong)}
-                      className="min-w-0 flex-1"
-                      onClick={() => handleSelect(allDataDict[song.slug])}
-                    >
-                      {song.title}
-                    </ListButton>
-                    <SetlistToggle song={song} onAdd={() => addToSetlist([allDataDict[song.slug]])} />
-                  </div>
-                ))}
-              </section>
-            ))}
+      <div className="relative min-h-0 flex-1">
+        <div
+          ref={scrollRef}
+          className={cn(
+            'relative h-full overflow-y-auto overscroll-contain [scrollbar-width:none]',
+            showIndex && 'pr-5'
+          )}
+        >
+          {keyword
+            ? searchResult.map((song) => renderRow(song.data, song.matchType === 'lyric' ? song.matchLines : undefined))
+            : groupList.map((group) => (
+                <section key={group.index} data-group={group.index}>
+                  <h3 className="sticky top-0 z-1 -mr-5 border-b border-hairline bg-well px-5 py-1.5 text-xs font-medium text-muted-foreground">
+                    {group.index}
+                  </h3>
+                  {group.list.map((song) => renderRow(allDataDict[song.slug]))}
+                </section>
+              ))}
+          {!metaGroupList.length && <LibraryStatus />}
+          {keyword && metaGroupList.length > 0 && !searchResult.length && (
+            <Empty className="h-full">
+              <EmptyDescription>曲库里没有找到</EmptyDescription>
+              <EmptyContent>
+                <Button variant="outline" onClick={() => onSearchWeb(keyword)}>
+                  到网络上搜
+                </Button>
+              </EmptyContent>
+            </Empty>
+          )}
+        </div>
+        {showIndex && <IndexNav letters={groupList.map((group) => group.index)} onJump={jumpTo} />}
       </div>
-      <div className="flex gap-2 p-2">
-        <DatasetMenu />
+      <div className="flex gap-2 border-t p-3 pb-2">
         <InputGroup className="flex-1">
           <InputGroupAddon>
             <RiSearchLine />
@@ -138,25 +159,50 @@ export function LibraryTab() {
             onChange={(e) => setKeyword(e.target.value)}
             onKeyDown={handleKeyDown}
           />
-          <InputGroupAddon align="inline-end">
-            <DropdownMenu>
-              <DropdownMenuTrigger render={<InputGroupButton size="icon-xs" aria-label="排序方式" />}>
-                <RiSortDesc className={sortMode === 'name' ? undefined : 'text-highlight'} />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent side="top" align="end" className="w-auto">
-                <DropdownMenuRadioGroup value={sortMode} onValueChange={(value) => setSortMode(value as SortMode)}>
-                  {sortModes.map((mode) => (
-                    <DropdownMenuRadioItem key={mode.value} value={mode.value} closeOnSelect>
-                      {mode.label}
-                    </DropdownMenuRadioItem>
-                  ))}
-                </DropdownMenuRadioGroup>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </InputGroupAddon>
         </InputGroup>
+        <DatasetMenu />
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={<Button variant="outline" size="icon-lg" />}
+            aria-label={`排序：${sortModes.find((mode) => mode.value === sortMode)!.label}`}
+          >
+            <RiListOrdered2 />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent side="top" align="end" className="w-auto">
+            <DropdownMenuRadioGroup value={sortMode} onValueChange={(value) => setSortMode(value as SortMode)}>
+              {sortModes.map((mode) => (
+                <DropdownMenuRadioItem key={mode.value} value={mode.value} closeOnSelect>
+                  {mode.label}
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
     </>
+  )
+}
+
+/** 还没有本地缓存时，曲库要等下载完才有内容 */
+function LibraryStatus() {
+  const status = useStore($dataDownloadStatus)
+
+  if (status === 'error') {
+    return (
+      <Empty className="h-full">
+        <EmptyDescription>曲库下载失败</EmptyDescription>
+        <EmptyContent>
+          <Button variant="outline" onClick={() => loadDataset($dataset.get())}>
+            重试
+          </Button>
+        </EmptyContent>
+      </Empty>
+    )
+  }
+  return (
+    <Empty className="h-full">
+      <Spinner aria-label="正在下载曲库" />
+    </Empty>
   )
 }
 
@@ -166,13 +212,13 @@ function DatasetMenu() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        render={<Button variant="outline" />}
+        render={<Button variant="outline" size="lg" className="px-2.5 text-[0.8125rem]" />}
         aria-label={`切换曲库，当前${datasetConfig[dataset].name}`}
       >
         {datasetConfig[dataset].name}
         <RiArrowDownSLine data-icon="inline-end" />
       </DropdownMenuTrigger>
-      <DropdownMenuContent side="top" className="w-auto">
+      <DropdownMenuContent side="top" align="end" className="w-auto">
         <DropdownMenuRadioGroup
           value={dataset}
           onValueChange={(value) => triggerAction({ type: 'set_dataset', payload: value })}

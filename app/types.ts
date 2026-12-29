@@ -158,8 +158,8 @@ export interface StateActionSetExtraView extends StateActionBase {
 export interface StateActionSetSingleLyric extends StateActionBase {
   type: 'set_single_track'
   payload: SongDetail | null
-  /** 从歌单里选的歌带上条目 id，各设备据此知道唱到第几首 */
-  setlistItemId?: string
+  /** 从歌单里选的歌带上条目 id，各设备据此知道唱到第几首；null 表示歌单还没开始 */
+  setlistItemId?: string | null
 }
 export interface StateActionSetFavData extends StateActionBase {
   type: 'set_fav_data'

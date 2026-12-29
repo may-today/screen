@@ -1,5 +1,5 @@
 import { Peer, type DataConnection, type PeerOptions } from 'peerjs'
-import { $connectErrorMessage, $serverStatus, setConnectStatus } from '~/stores/connect'
+import { $connectErrorMessage, $connectStatus, $serverStatus } from '~/stores/connect'
 import type { StateAction } from '~/types'
 
 export const getServerOptions = () => {
@@ -50,6 +50,29 @@ export const promptCustomPeerHost = () => {
   setCustomPeerHost(prompt('更换一个 Peer 服务器，请确保两端的服务器一致。', getCustomPeerHost() || ''))
 }
 
+// ---- 扫码配对 ----
+
+/** 屏幕二维码里的链接。用了自定义服务器时一并带上，否则扫码的手机会去默认服务器上找 */
+export const getPairLink = (roomId: string) => {
+  const params = new URLSearchParams({ room: roomId })
+  const customPeerHost = getCustomPeerHost()
+  if (customPeerHost) params.set('peer', customPeerHost)
+  return `${location.origin}/controller?${params}`
+}
+
+/** 读出链接里的屏幕 ID，并从地址栏去掉，刷新页面时不会重复连接 */
+export const takePairLink = () => {
+  const params = new URLSearchParams(location.search)
+  const roomId = params.get('room')
+  if (!roomId) return null
+  history.replaceState(history.state, '', location.pathname)
+  if (!/^\d{6}$/.test(roomId)) return null
+  const peerHost = params.get('peer')
+  if (peerHost?.includes(':')) sessionStorage.setItem('peerServer', peerHost)
+  else sessionStorage.removeItem('peerServer')
+  return roomId
+}
+
 // ---- 数据通道 ----
 
 /** closed：通道断开；not-found：服务器说对方不在线；timeout：一直没能建立直连 */
@@ -91,9 +114,9 @@ export const hasOpenChannel = () => Array.from(channels.values()).some(({ conn }
 
 export const refreshConnectStatus = () => {
   const server = $serverStatus.get()
-  if (hasOpenChannel()) setConnectStatus('connected')
-  else if (channels.size) setConnectStatus('connecting')
-  else setConnectStatus(server === 'ready' ? 'ready' : server === 'connecting' ? 'not-ready' : 'error')
+  if (hasOpenChannel()) $connectStatus.set('connected')
+  else if (channels.size) $connectStatus.set('connecting')
+  else $connectStatus.set(server === 'ready' ? 'ready' : server === 'connecting' ? 'not-ready' : 'error')
 }
 
 export const trackChannel = (
