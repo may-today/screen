@@ -1,7 +1,11 @@
+import { toast } from '~/components/ui/toast'
 import { sendTo } from '~/lib/connect'
 import { triggerAction } from '~/lib/coreState'
+import { $currentLyricIndex, $isTimerRunning } from '~/stores/coreState'
+import { $currentSongData } from '~/stores/data'
 import { $displayChanges, applyDisplay } from '~/stores/display'
-import { $deviceRole, $setlist } from '~/stores/setlist'
+import { $deviceRole, $setlist, $setlistItemId } from '~/stores/setlist'
+import { $openPanel } from '~/stores/ui'
 import type { DisplayChanges, DisplaySettings, SetlistItem, SongDetail } from '~/types'
 
 const updateSetlist = (items: SetlistItem[]) => {
@@ -39,9 +43,32 @@ export const clearSetlist = () => {
   return () => updateSetlist(items)
 }
 
-export const playSetlistItem = (item: SetlistItem) => {
-  triggerAction({ type: 'set_single_track', payload: item.song, setlistItemId: item.id })
+/** 换歌或撤下歌曲（null）。误触时可以撤销，回到刚才那首歌的那一句 */
+export const switchSong = (song: SongDetail | null, setlistItemId?: string) => {
+  const previous = $currentSongData.get()
+  const previousItemId = $setlistItemId.get()
+  const lineIndex = $currentLyricIndex.get()
+  const wasRunning = $isTimerRunning.get()
+
+  // 不带空的 setlistItemId：PeerJS 会把 undefined 发成 null，对方的歌单位置就被清掉了
+  if (song) triggerAction({ type: 'set_single_track', payload: song, ...(setlistItemId && { setlistItemId }) })
+  else triggerAction({ type: 'set_id', payload: null })
+  $openPanel.set(null)
+  if (!previous) return
+
+  const undo = () => {
+    triggerAction({ type: 'set_single_track', payload: previous, setlistItemId: previousItemId })
+    if (lineIndex >= 0) triggerAction({ type: 'set_lyric_index', payload: lineIndex })
+    if (wasRunning) triggerAction({ type: 'set_auto_play', payload: true })
+  }
+  toast(song ? '已切歌' : '已撤下', {
+    id: 'switch-song',
+    duration: 6000,
+    action: { label: '撤销', onAction: undo },
+  })
 }
+
+export const playSetlistItem = (item: SetlistItem) => switchSong(item.song, item.id)
 
 /** 遥控器上的改动发到所有屏幕，屏幕上的改动只影响本机 */
 export const updateDisplay = (values: Partial<DisplaySettings>) => {

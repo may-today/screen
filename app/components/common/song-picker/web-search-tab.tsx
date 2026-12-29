@@ -1,21 +1,26 @@
 import { RiSearchLine } from '@remixicon/react'
 import { type KeyboardEvent, useEffect, useState } from 'react'
-import { ListButton } from '~/components/common/list-button'
 import { SetlistToggle } from '~/components/common/song-picker/setlist-toggle'
+import { SongRow } from '~/components/common/song-picker/song-row'
+import { Empty, EmptyDescription } from '~/components/ui/empty'
 import { InputGroup, InputGroupAddon, InputGroupInput } from '~/components/ui/input-group'
 import { Spinner } from '~/components/ui/spinner'
 import { toast } from '~/components/ui/toast'
-import { triggerAction } from '~/lib/coreState'
 import { parseRawLRCFile } from '~/lib/lyric'
-import { addToSetlist } from '~/lib/prompter'
+import { addToSetlist, switchSong } from '~/lib/prompter'
 import { getLyricBySongId, getTrackListByKeyword, type WebSearchTrackItem } from '~/lib/singleTrack'
 import { parseTime } from '~/lib/time'
-import { $sidebarOpen } from '~/stores/ui'
 import type { SongDetail } from '~/types'
 
-export function WebSearchTab() {
-  const [keyword, setKeyword] = useState('')
+export function WebSearchTab({
+  keyword,
+  onKeywordChange,
+}: {
+  keyword: string
+  onKeywordChange: (keyword: string) => void
+}) {
   const [trackList, setTrackList] = useState<WebSearchTrackItem[]>([])
+  const [emptyText, setEmptyText] = useState('')
   const [isSearching, setIsSearching] = useState(false)
   const [isDownloading, setIsDownloading] = useState(false)
 
@@ -27,6 +32,7 @@ export function WebSearchTab() {
       const list = await getTrackListByKeyword(keyword).catch(() => null)
       if (stale) return
       setTrackList(list ?? [])
+      setEmptyText(list ? '没有找到' : '搜索失败')
       setIsSearching(false)
     }, 1000)
     return () => {
@@ -37,13 +43,15 @@ export function WebSearchTab() {
   }, [keyword])
 
   const handleKeywordChange = (value: string) => {
-    setKeyword(value)
+    onKeywordChange(value)
+    setEmptyText('')
     if (!value) setTrackList([])
   }
 
   const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Escape' && keyword) {
-      e.stopPropagation()
+      // 只清空搜索，不关闭面板
+      e.preventDefault()
       handleKeywordChange('')
     } else if (e.key === 'Enter') {
       e.currentTarget.blur()
@@ -78,42 +86,46 @@ export function WebSearchTab() {
   const handleSelect = async (song: WebSearchTrackItem) => {
     const detail = await download(song)
     if (!detail) return
-    triggerAction({ type: 'set_single_track', payload: detail })
+    switchSong(detail)
     handleKeywordChange('')
-    $sidebarOpen.set(false)
   }
 
   return (
     <>
-      <div className="min-h-0 flex-1 overflow-y-auto p-2">
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-width:none]">
         {trackList.map((song) => (
-          <div key={song.id} className="flex items-center">
-            <ListButton className="min-w-0 flex-1 flex-col items-start gap-0.5" onClick={() => handleSelect(song)}>
-              <span>
-                {song.song_name}{' '}
-                <span className="text-xs font-normal text-muted-foreground tabular-nums">
-                  {parseTime(song.duration)}
-                </span>
-              </span>
-              <span className="text-xs font-normal text-highlight/60">{song.artist}</span>
-              <span className="text-xs font-normal text-muted-foreground">{song.album_name}</span>
-            </ListButton>
-            <SetlistToggle
-              song={{ title: song.song_name, slug: song.id, meta: {} }}
-              disabled={isDownloading}
-              onAdd={() => handleAdd(song)}
-            />
-          </div>
+          <SongRow
+            key={song.id}
+            className="flex-col items-start justify-center gap-0.5"
+            onClick={() => handleSelect(song)}
+            action={
+              <SetlistToggle
+                song={{ title: song.song_name, slug: song.id, meta: {} }}
+                disabled={isDownloading}
+                onAdd={() => handleAdd(song)}
+              />
+            }
+          >
+            {song.song_name}
+            <span className="text-xs text-muted-foreground tabular-nums">
+              {[song.artist, song.album_name, parseTime(song.duration)].filter(Boolean).join(' · ')}
+            </span>
+          </SongRow>
         ))}
+        {!trackList.length && emptyText && !isSearching && (
+          <Empty className="h-full">
+            <EmptyDescription>{emptyText}</EmptyDescription>
+          </Empty>
+        )}
       </div>
-      <div className="p-2">
+      <div className="border-t p-3 pb-2">
         <InputGroup>
           <InputGroupAddon>
             <RiSearchLine />
           </InputGroupAddon>
           <InputGroupInput
             aria-label="搜索网络歌词"
-            placeholder="输入歌名搜索网络歌词"
+            placeholder="歌名"
             value={keyword}
             onChange={(e) => handleKeywordChange(e.target.value)}
             onKeyDown={handleKeyDown}

@@ -3,10 +3,8 @@ import { Button } from '~/components/ui/button'
 import { Input } from '~/components/ui/input'
 import { Textarea } from '~/components/ui/textarea'
 import { toast } from '~/components/ui/toast'
-import { triggerAction } from '~/lib/coreState'
 import { parseRawLRCFile } from '~/lib/lyric'
-import { addToSetlist } from '~/lib/prompter'
-import { $sidebarOpen } from '~/stores/ui'
+import { addToSetlist, switchSong } from '~/lib/prompter'
 import type { SongDetail } from '~/types'
 
 export function UploadTab() {
@@ -45,19 +43,18 @@ export function UploadTab() {
   const handleSend = () => {
     const song = parseSong()
     if (!song) return
-    triggerAction({ type: 'set_single_track', payload: song })
+    switchSong(song)
     handleClear()
-    $sidebarOpen.set(false)
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-2 p-2">
+    <div className="flex min-h-0 flex-1 flex-col gap-2 p-3 pb-2">
       <Textarea
-        aria-label="歌词"
+        aria-label="歌词内容"
         className="min-h-0 flex-1 resize-none"
         value={content}
         onChange={(e) => setContent(e.target.value)}
-        placeholder={'输入/编辑 lrc 格式文件\n每句一行'}
+        placeholder="LRC 或纯文本，每句一行"
       />
       <Input
         aria-label="歌曲名"
@@ -67,14 +64,11 @@ export function UploadTab() {
         spellCheck={false}
       />
       <div className="flex gap-2">
-        <Button variant="outline" className="flex-1" onClick={handleClear}>
-          清空
-        </Button>
-        <Button variant="outline" className="flex-1" onClick={handleAdd}>
+        <Button variant="outline" size="lg" className="flex-1" disabled={!content.trim()} onClick={handleAdd}>
           加入歌单
         </Button>
-        <Button className="flex-1" onClick={handleSend}>
-          发送
+        <Button size="lg" className="flex-1" disabled={!content.trim()} onClick={handleSend}>
+          投放
         </Button>
       </div>
     </div>

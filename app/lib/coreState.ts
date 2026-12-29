@@ -85,7 +85,7 @@ const handleAction = (action: StateAction) => {
       break
     case 'set_single_track':
       setSingleTrack(action.payload)
-      if (action.setlistItemId) setSetlistItemId(action.setlistItemId)
+      if (action.setlistItemId !== undefined) setSetlistItemId(action.setlistItemId)
       break
     case 'set_fav_data':
       setFavData(action.payload)

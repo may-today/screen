@@ -1,8 +1,15 @@
 import { useStore } from '@nanostores/react'
-import { RiDeleteBinLine, RiDownloadLine, RiMoreLine, RiPlayListAddLine, RiSendPlaneLine, RiUploadLine } from '@remixicon/react'
+import {
+  RiDeleteBinLine,
+  RiDownloadLine,
+  RiMoreLine,
+  RiPlayListAddLine,
+  RiSendPlaneLine,
+  RiUploadLine,
+} from '@remixicon/react'
 import { type ChangeEvent, useRef } from 'react'
-import { ListButton } from '~/components/common/list-button'
 import { SetlistToggle } from '~/components/common/song-picker/setlist-toggle'
+import { SongRow } from '~/components/common/song-picker/song-row'
 import { Button } from '~/components/ui/button'
 import {
   DropdownMenu,
@@ -11,32 +18,27 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '~/components/ui/dropdown-menu'
+import { Empty, EmptyDescription } from '~/components/ui/empty'
 import { toast } from '~/components/ui/toast'
 import { triggerAction } from '~/lib/coreState'
-import { addToSetlist } from '~/lib/prompter'
+import { addToSetlist, switchSong } from '~/lib/prompter'
 import { $currentSongData } from '~/stores/data'
 import {
-  $favIdList,
   $favMetaList,
   clearFav,
   exportFavList,
   generateFavListExportData,
   importFavList,
+  importFavListExportData,
 } from '~/stores/favList'
 import { $setlist, isSameSong } from '~/stores/setlist'
-import { $sidebarOpen } from '~/stores/ui'
 import type { SongDetail } from '~/types'
 
 export function FavTab() {
   const favMetaList = useStore($favMetaList)
-  const favIdList = useStore($favIdList)
   const currentSongData = useStore($currentSongData)
+  const favList = Object.entries(favMetaList)
   const fileInputRef = useRef<HTMLInputElement>(null)
-
-  const handleSelect = (detailStr: string) => {
-    triggerAction({ type: 'set_single_track', payload: JSON.parse(detailStr) as SongDetail })
-    $sidebarOpen.set(false)
-  }
 
   const handleAddAll = () => {
     const { items } = $setlist.get()
@@ -59,33 +61,40 @@ export function FavTab() {
 
   const handleSync = () => {
     triggerAction({ type: 'set_fav_data', payload: generateFavListExportData() })
-    toast('同步完成', { description: '已尝试同步收藏列表到远端设备' })
+    toast('已同步收藏列表')
+  }
+
+  const handleClear = () => {
+    const previous = generateFavListExportData()
+    clearFav()
+    toast('已清空收藏', { action: { label: '撤销', onAction: () => void importFavListExportData(previous) } })
   }
 
   return (
     <>
-      <div className="min-h-0 flex-1 overflow-y-auto p-2">
-        {Object.entries(favMetaList).map(([slug, item], index) => {
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-width:none]">
+        {favList.map(([slug, item]) => {
           const song = JSON.parse(item.detailStr) as SongDetail
           return (
-            <div key={slug} className="flex items-center">
-              <ListButton
-                active={slug === currentSongData?.slug}
-                className="min-w-0 flex-1"
-                onClick={() => handleSelect(item.detailStr)}
-              >
-                <span className="w-6 text-muted-foreground tabular-nums">{index + 1}</span>
-                {item.title}
-              </ListButton>
-              <SetlistToggle song={song} onAdd={() => addToSetlist([song])} />
-            </div>
+            <SongRow
+              key={slug}
+              active={slug === currentSongData?.slug}
+              onClick={() => switchSong(song)}
+              action={<SetlistToggle song={song} onAdd={() => addToSetlist([song])} />}
+            >
+              {item.title}
+            </SongRow>
           )
         })}
+        {!favList.length && (
+          <Empty className="h-full">
+            <EmptyDescription>还没有收藏</EmptyDescription>
+          </Empty>
+        )}
       </div>
-      <div className="flex items-center justify-between p-2 pl-4">
-        <span className="text-sm text-muted-foreground">收藏列表 · {favIdList.length}</span>
+      <div className="flex justify-end border-t p-3 pb-2">
         <DropdownMenu>
-          <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label="收藏列表操作" />}>
+          <DropdownMenuTrigger render={<Button variant="outline" size="icon-lg" aria-label="管理收藏" />}>
             <RiMoreLine />
           </DropdownMenuTrigger>
           <DropdownMenuContent side="top" align="end" className="w-auto">
@@ -106,7 +115,7 @@ export function FavTab() {
                 <RiDownloadLine />
                 导出
               </DropdownMenuItem>
-              <DropdownMenuItem variant="destructive" onSelect={clearFav}>
+              <DropdownMenuItem variant="destructive" onSelect={handleClear}>
                 <RiDeleteBinLine />
                 清空
               </DropdownMenuItem>

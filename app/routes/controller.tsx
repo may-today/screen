@@ -1,11 +1,10 @@
-import { AboutDialog } from '~/components/common/about-dialog'
-import { LyricList } from '~/components/common/lyric-list'
-import { StatusBar } from '~/components/common/status-bar'
+import { Brand } from '~/components/common/brand'
+import { Console } from '~/components/common/console'
+import { MoreMenu } from '~/components/common/more-menu'
 import { ConnectDialog } from '~/components/controller/connect-dialog'
-import { ControlPanel } from '~/components/controller/control-panel'
-import { DisplayDialog } from '~/components/controller/display-dialog'
+import { RoomChips } from '~/components/controller/room-chips'
 import { RoomAlerts } from '~/components/controller/room-status'
-import { SongSheet } from '~/components/controller/song-sheet'
+import { ScreensPanel } from '~/components/controller/screens-panel'
 import { usePrompter } from '~/hooks/use-prompter'
 import { useSongData } from '~/hooks/use-song-data'
 
@@ -16,18 +15,20 @@ export default function Controller() {
   usePrompter('controller')
 
   return (
-    <main className="flex h-svh flex-col overflow-hidden">
-      <LyricList className="flex-1" />
-      <RoomAlerts />
-      <ControlPanel />
-      <footer className="flex h-11 shrink-0 items-center justify-between gap-2 border-t px-3">
-        <StatusBar controller />
-        <div className="flex items-center">
-          <DisplayDialog />
-          <AboutDialog />
-        </div>
-      </footer>
-      <SongSheet />
+    <main className="h-svh">
+      <Console
+        notice={<RoomAlerts />}
+        header={
+          <>
+            <span className="hidden px-2 text-lg wide:inline">
+              <Brand />
+            </span>
+            <RoomChips />
+            <MoreMenu />
+          </>
+        }
+      />
+      <ScreensPanel />
       <ConnectDialog />
     </main>
   )
