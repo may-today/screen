@@ -192,7 +192,7 @@ const setSongId = (id: string | null) => {
   }
 }
 
-/** 手动翻句即接管：停下自动翻句，计时对准这一句，继续后从这里接着走 */
+/** 手动翻句只改位置：计时对准这一句，正在自动播放就从这里继续，已暂停就保持暂停 */
 const setLyricIndex = (index: number) => {
   if (!$currentSongId.get()) {
     return
@@ -202,6 +202,7 @@ const setLyricIndex = (index: number) => {
     $currentLyricIndex.set(index)
     return
   }
+  const wasRunning = $timeServer.$isTimerRunning.get()
   $timeServer.pause()
   const timeline = $currentTimelineData.get()
   // 没有时间的句子对准它前面最近一句有时间的
@@ -209,6 +210,7 @@ const setLyricIndex = (index: number) => {
   if (anchor) $timeServer.$currentTime.set(anchor.startTime)
   // 必须在对时之后：同一秒有多句时，对时会把当前句带到最后一句
   $currentLyricIndex.set(index)
+  if (wasRunning) $timeServer.start()
 }
 
 const setStartPause = (status: 'start' | 'pause') => {
