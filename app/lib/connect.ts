@@ -87,11 +87,12 @@ export const sendTo = (id: string, action: StateAction) => {
   if (conn?.open) conn.send(stamp(action))
 }
 
+export const hasOpenChannel = () => Array.from(channels.values()).some(({ conn }) => conn.open)
+
 export const refreshConnectStatus = () => {
-  const list = Array.from(channels.values())
   const server = $serverStatus.get()
-  if (list.some(({ conn }) => conn.open)) setConnectStatus('connected')
-  else if (list.length) setConnectStatus('connecting')
+  if (hasOpenChannel()) setConnectStatus('connected')
+  else if (channels.size) setConnectStatus('connecting')
   else setConnectStatus(server === 'ready' ? 'ready' : server === 'connecting' ? 'not-ready' : 'error')
 }
 

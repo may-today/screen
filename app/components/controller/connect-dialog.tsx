@@ -15,17 +15,15 @@ import {
 } from '~/components/ui/dialog'
 import { InputOTP, InputOTPGroup, InputOTPSlot } from '~/components/ui/input-otp'
 import { getCustomPeerHost, promptCustomPeerHost } from '~/lib/connect'
-import { connectRoom, maxRooms, startController } from '~/lib/rooms'
+import { connectRoom, lastRooms, maxRooms, startController } from '~/lib/rooms'
 import { $roomIdList } from '~/stores/connect'
 import { $connectionDialogOpen } from '~/stores/ui'
-
-const readPreviousRooms = () => (sessionStorage.getItem('controllerRoomId') || '').split(',').filter(Boolean)
 
 export function ConnectDialog() {
   const roomIds = useStore($roomIdList)
   const open = useStore($connectionDialogOpen)
   const [roomId, setRoomId] = useState('')
-  const [previousRooms] = useState(readPreviousRooms)
+  const [previousRooms] = useState(lastRooms)
   const customPeerHost = getCustomPeerHost()
   const full = roomIds.length >= maxRooms
   const canRestore = !full && previousRooms.some((id) => !roomIds.includes(id))
