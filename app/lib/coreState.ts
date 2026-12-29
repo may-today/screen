@@ -9,7 +9,7 @@ import {
   $currentLyricIndex,
 } from '~/stores/coreState'
 import { $currentTimelineData, $currentSongData } from '~/stores/data'
-import { sendAction, sendTo } from './connect'
+import { hasOpenChannel, sendAction, sendTo } from './connect'
 import { $timeServer } from './timeServer'
 import { singleTrackPlaceholderId } from './singleTrack'
 import type { StateAction, ExtraView, StateSnapshot, SongDetail, FavListExportData } from '~/types'
@@ -25,6 +25,11 @@ export const $version = atom('0/')
 // 屏幕本机的改动在其他设备确认之前只算“未确认”，重连时让位给遥控器；遥控器的改动始终有效
 const isController = () => $deviceRole.get() === 'controller'
 let confirmed = true
+// 遥控器刚刷新，还没取回演出状态。这时误触产生的状态不能盖掉屏幕上正在唱的内容
+let recovering = false
+export const startRecovery = () => {
+  recovering = true
+}
 
 const setVersion = (time: number, author: string) => {
   stateTime = time
@@ -109,7 +114,9 @@ export const triggerAction = (action: StateAction) => {
   }
   const parent = $version.get()
   setVersion(Math.max(Date.now(), stateTime + 1), source)
-  confirmed = isController()
+  // 已经连上屏幕还操作，说明用户在用当前的状态演出
+  if (hasOpenChannel()) recovering = false
+  confirmed = isController() && !recovering
   handleAction(action)
   // The playback timers can tick between the click and its delivery.
   const update: StateAction =
@@ -132,7 +139,7 @@ export const receiveAction = (action: StateAction, from: string, self: string) =
   if (action.type === 'sync_ping' || action.type === 'sync_ack') {
     // 旧版页面会把别人的确认转发过来
     if (action.payload.from !== from) return false
-    if (action.payload.version === $version.get()) confirmed = true
+    if (!recovering && action.payload.version === $version.get()) confirmed = true
     if (action.type === 'sync_ping') sendAck(self, from)
     return false
   }
@@ -148,7 +155,14 @@ export const receiveAction = (action: StateAction, from: string, self: string) =
 const applyAction = (action: StateAction, from: string) => {
   if (isStandalone(action)) return handleAction(action)
   if (action.type === 'sync_state') {
+    const previousTime = stateTime
     if (pullSnapShot(action.payload, !!action.handshake)) {
+      if (isController() && stateTime < previousTime) {
+        // 恢复时换回了更早的版本，要当成新版本发出去，否则已经连上的屏幕会拒绝
+        setVersion(Math.max(Date.now(), previousTime + 1), source)
+        sendAction({ type: 'sync_state', payload: takeSnapShot(), handshake: false })
+        return false
+      }
       // 不转发原消息：对方是否接受取决于它自己的状态
       sendAction({ type: 'sync_state', payload: takeSnapShot(), handshake: false }, from)
     } else if (!action.handshake && !isSame(action.payload)) {
@@ -224,7 +238,8 @@ const pullSnapShot = (snapshot: StateSnapshot, handshake: boolean) => {
   $extraView.set(state.extraView)
   if (state.setlistItemId !== undefined) setSetlistItemId(state.setlistItemId)
   setVersion(snapshot.time, author)
-  confirmed = true
+  if (!snapshot.unconfirmed) recovering = false
+  confirmed = !recovering
   return !same
 }
 

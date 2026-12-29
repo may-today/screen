@@ -2,7 +2,7 @@ import { $roomIdList, $roomStatus } from '~/stores/connect'
 import { $connectionDialogOpen } from '~/stores/ui'
 import type { RoomPhase, StateAction } from '~/types'
 import { closeChannel, hasChannel, isDialing, pendingBytes, startPeer, trackChannel, type EndReason } from './connect'
-import { pushSnapShot, receiveAction, sendPing, $version } from './coreState'
+import { pushSnapShot, receiveAction, sendPing, startRecovery, $version } from './coreState'
 import { pushPrompterState } from './prompter'
 
 export const maxRooms = 3
@@ -38,10 +38,18 @@ const setPhase = (id: string, phase: RoomPhase) => {
   $roomStatus.set(new Map($roomStatus.get()).set(id, phase))
 }
 
+// sessionStorage 供本标签页刷新后自动重连；localStorage 供新开的页面提示“连接到上次”
+const storageKey = 'controllerRoomId'
+const readRooms = (storage: Storage) => (storage.getItem(storageKey) || '').split(',').filter(Boolean)
+
 const savePairedRooms = () => {
   const paired = $roomIdList.get().filter((id) => rooms.get(id)?.paired)
-  sessionStorage.setItem('controllerRoomId', paired.join(','))
+  sessionStorage.setItem(storageKey, paired.join(','))
+  localStorage.setItem(storageKey, paired.join(','))
 }
+
+/** 可以手动连回的上次的屏幕。本标签页刷新后会自动重连，不需要手动连，返回空数组。 */
+export const lastRooms = () => (readRooms(sessionStorage).length ? [] : readRooms(localStorage))
 
 const dial = (id: string) => {
   const room = rooms.get(id)
@@ -50,10 +58,10 @@ const dial = (id: string) => {
   const conn = session?.connect(id)
   if (!conn) {
     // 服务器连上后会统一拨号
-    setPhase(id, room.paired ? 'lost' : 'waiting')
+    if (phaseOf(id) !== 'lost') setPhase(id, 'waiting')
     return
   }
-  if (!room.paired) setPhase(id, room.attempt ? 'retrying' : 'connecting')
+  if (phaseOf(id) !== 'lost') setPhase(id, room.attempt ? 'retrying' : 'connecting')
   trackChannel(
     conn,
     () => {
@@ -105,11 +113,11 @@ const handleMessage = (id: string, room: Room, action: StateAction) => {
   return relay
 }
 
-/** 配对成功就收起对话框，还有别的屏幕没连上时留着 */
+/** 配对成功就收起对话框，还有别的新屏幕没连上时留着。刷新后恢复的屏幕连上一块就能继续演出，不等其余的 */
 const finishPairing = (room: Room) => {
   if (!room.pairing) return
   room.pairing = false
-  if (!Array.from(rooms.values()).some(({ pairing }) => pairing)) $connectionDialogOpen.set(false)
+  if (!Array.from(rooms.values()).some(({ pairing, paired }) => pairing && !paired)) $connectionDialogOpen.set(false)
 }
 
 const updatePhase = (id: string, room: Room) => {
@@ -123,11 +131,14 @@ const updatePhase = (id: string, room: Room) => {
   finishPairing(room)
 }
 
+/** 通道还没打开，或者对方不会确认 */
+const unchecked = new Set<RoomPhase>(['waiting', 'connecting', 'retrying', 'lost', 'outdated'])
+
 /** 逐屏核对执行到的版本：落后就补发完整快照，没有回应就断开重连 */
 const checkRooms = () => {
   for (const [id, room] of rooms) {
     const phase = phaseOf(id)
-    if (phase === 'lost' || phase === 'outdated' || !hasChannel(id) || !room.paired) continue
+    if (!hasChannel(id) || !phase || unchecked.has(phase)) continue
     const pending = pendingBytes(id)
     const sending = pending > 0 && pending !== room.pendingBytes
     room.pendingBytes = pending
@@ -152,12 +163,18 @@ const checkRooms = () => {
   }
 }
 
-export const connectRoom = (id: string) => {
-  if (rooms.has(id)) return retryRoom(id)
-  if (rooms.size >= maxRooms) return
-  rooms.set(id, { paired: false, pairing: true, attempt: 0, unanswered: 0, resent: 0, pendingBytes: 0 })
+const addRoom = (id: string, paired: boolean) => {
+  rooms.set(id, { paired, pairing: true, attempt: 0, unanswered: 0, resent: 0, pendingBytes: 0 })
   $roomIdList.set([...$roomIdList.get(), id])
   dial(id)
+}
+
+/** 连接一块屏幕，已在列表里时重试。返回 false 表示已达上限，没有加入。 */
+export const connectRoom = (id: string) => {
+  if (rooms.has(id)) retryRoom(id)
+  else if (rooms.size >= maxRooms) return false
+  else addRoom(id, false)
+  return true
 }
 
 export const retryRoom = (id: string) => {
@@ -202,6 +219,10 @@ export const startController = () => {
       selfId = newControllerId()
     },
   })
+  const previous = readRooms(sessionStorage)
+  if (previous.length) startRecovery()
+  // StrictMode 会启动两次，已经在列表里的不重复添加
+  for (const id of previous) if (!rooms.has(id) && rooms.size < maxRooms) addRoom(id, true)
   const interval = setInterval(checkRooms, pingInterval)
   return () => {
     clearInterval(interval)
