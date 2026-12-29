@@ -47,6 +47,21 @@ export interface TimelineData {
 }
 
 export type ConnectStatus = 'not-ready' | 'ready' | 'connecting' | 'connected' | 'error'
+export type ServerStatus = 'connecting' | 'ready' | 'retrying' | 'id-taken' | 'failed'
+
+/** 遥控器眼中一块屏幕的状态。只有屏幕确认执行了最新状态，才算 synced。 */
+export type RoomPhase =
+  | 'waiting' // 配对服务器还没连上，连上后自动拨号
+  | 'connecting'
+  | 'retrying' // 首次配对没成功，正在自动重试
+  | 'syncing' // 通道已打开，屏幕还没确认最新状态
+  | 'synced'
+  | 'unresponsive' // 通道还在，但屏幕没有确认
+  | 'outdated' // 屏幕开着旧版页面，能执行指令但不会确认
+  | 'lost' // 连上过，断开后正在重连
+  | 'not-found' // 首次配对失败：服务器说没有这块屏幕
+  | 'unreachable' // 首次配对失败：找到了屏幕，但建立不了直连
+
 export type DataDownloadStatus = 'ready' | 'downloading' | 'done' | 'error'
 
 export type ExtraView = {
@@ -96,6 +111,17 @@ export interface StateActionBase {
 export interface StateActionSyncState extends StateActionBase {
   type: 'sync_state'
   payload: StateSnapshot
+  /** 通道刚打开时双方互发的快照，用来决定以谁为准 */
+  handshake?: boolean
+}
+/** 遥控器定时询问屏幕执行到哪个版本，屏幕回 sync_ack；执行完任何状态消息也会回。 */
+export interface StateActionSyncPing extends StateActionBase {
+  type: 'sync_ping'
+  payload: { from: string; version: string }
+}
+export interface StateActionSyncAck extends StateActionBase {
+  type: 'sync_ack'
+  payload: { from: string; version: string }
 }
 export interface StateActionSetDataset extends StateActionBase {
   type: 'set_dataset'
@@ -150,6 +176,8 @@ export interface StateActionSetDisplay extends StateActionBase {
 }
 export type StateAction = (StateActionBase & { type: 'request_snapshot'; payload: string })
   | StateActionSyncState
+  | StateActionSyncPing
+  | StateActionSyncAck
   | StateActionSetDataset
   | StateActionSetId
   | StateActionSetLyricLine
@@ -166,6 +194,9 @@ export type StateAction = (StateActionBase & { type: 'request_snapshot'; payload
 export interface StateSnapshot {
   source?: string
   time: number
+  /** 屏幕断线时在本机做的改动，还没有任何设备确认过 */
+  unconfirmed?: boolean
+  /** 以后新增的共享字段要声明为可选，兼容仍在使用旧页面的设备 */
   state: {
     dataset: string
     currentSongId: string | null
@@ -174,6 +205,7 @@ export interface StateSnapshot {
     extraView: ExtraView
     singleTrack: SongDetail | null
     currentTime: number
+    elapsedMs?: number
     isTimerRunning: boolean
     currentLyricIndex: number
     setlistItemId?: string | null

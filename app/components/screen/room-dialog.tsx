@@ -1,6 +1,7 @@
 import { useStore } from '@nanostores/react'
 import { RiQuestionLine, RiServerLine } from '@remixicon/react'
 import { ConnectErrorDialog } from '~/components/common/connect-error-dialog'
+import { ServerHint } from '~/components/common/server-hint'
 import { Button } from '~/components/ui/button'
 import {
   Dialog,
@@ -12,14 +13,15 @@ import {
   DialogTitle,
 } from '~/components/ui/dialog'
 import { Popover, PopoverContent, PopoverTrigger } from '~/components/ui/popover'
-import { useScreenPeer } from '~/hooks/use-screen-peer'
+import { changeRoomId, useScreenPeer } from '~/hooks/use-screen-peer'
 import { getCustomPeerHost, promptCustomPeerHost } from '~/lib/connect'
-import { $roomId } from '~/stores/connect'
+import { $roomId, $serverStatus } from '~/stores/connect'
 import { $connectionDialogOpen } from '~/stores/ui'
 
 export function RoomDialog() {
   useScreenPeer()
   const roomId = useStore($roomId)
+  const serverStatus = useStore($serverStatus)
   const open = useStore($connectionDialogOpen)
   const customPeerHost = getCustomPeerHost()
 
@@ -36,6 +38,14 @@ export function RoomDialog() {
           <p aria-label="屏幕 ID" className="py-4 text-center text-5xl font-semibold tracking-widest tabular-nums">
             {roomId || '------'}
           </p>
+          <div className="flex flex-col items-center gap-2">
+            <ServerHint connecting="正在连接配对服务器" />
+            {serverStatus === 'id-taken' && (
+              <Button variant="outline" onClick={changeRoomId}>
+                换一个房间号
+              </Button>
+            )}
+          </div>
           <div className="flex items-center justify-center gap-1 text-muted-foreground">
             建议在同一局域网下连接
             <Popover>

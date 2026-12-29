@@ -1,5 +1,6 @@
 import { useStore } from '@nanostores/react'
 import { RiAddLine } from '@remixicon/react'
+import { RoomDot, useRoomPhase } from '~/components/controller/room-status'
 import { Button } from '~/components/ui/button'
 import {
   Dialog,
@@ -10,9 +11,9 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '~/components/ui/dialog'
-import { forgetRoom } from '~/lib/connect'
+import { forgetRoom, maxRooms, retryRoom } from '~/lib/rooms'
 import { cn } from '~/lib/utils'
-import { $connectStatus, $roomIdList, $roomStatus, getStatusTextByStatus } from '~/stores/connect'
+import { $connectStatus, $roomIdList, getStatusTextByStatus } from '~/stores/connect'
 import { $connectionDialogOpen, $statusText } from '~/stores/ui'
 import type { ConnectStatus } from '~/types'
 
@@ -42,7 +43,7 @@ export function StatusBar({ controller = false }: { controller?: boolean }) {
           {roomIds.map((id) => (
             <RoomStatus key={id} id={id} />
           ))}
-          {roomIds.length < 3 && (
+          {roomIds.length < maxRooms && (
             <Button variant="ghost" size="icon-sm" aria-label="新增连接" onClick={openPairing}>
               <RiAddLine />
             </Button>
@@ -71,21 +72,31 @@ export function StatusBar({ controller = false }: { controller?: boolean }) {
 }
 
 function RoomStatus({ id }: { id: string }) {
-  const status = useStore($roomStatus).get(id) ?? 'not-ready'
-  const statusText = getStatusTextByStatus(status)
+  const { tone, label, hint } = useRoomPhase(id)
+  const failed = tone === 'failed'
 
   return (
     <Dialog>
-      <DialogTrigger render={<Button variant="outline" size="xs" aria-label={`屏幕 ${id}，${statusText}`} />}>
-        <StatusDot status={status} />
+      <DialogTrigger
+        render={<Button variant={failed ? 'destructive' : 'outline'} size="xs" aria-label={`屏幕 ${id}，${label}`} />}
+      >
+        <RoomDot id={id} />
         <span className="tabular-nums">{id}</span>
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>屏幕 {id}</DialogTitle>
-          <DialogDescription>{statusText}</DialogDescription>
+          <DialogDescription>
+            {label}
+            {hint && `，${hint}`}
+          </DialogDescription>
         </DialogHeader>
         <DialogFooter>
+          {failed && (
+            <Button variant="outline" onClick={() => retryRoom(id)}>
+              重试
+            </Button>
+          )}
           <Button variant="destructive" onClick={() => forgetRoom(id)}>
             断开连接
           </Button>
