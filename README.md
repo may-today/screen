@@ -9,6 +9,9 @@ Mayday teleprompter.
 ## Features
 
 - PWA Support
+- Setlists with full lyrics cached on every connected screen
+- Font size, line height, safe margin and next-line preview, with long lines shrunk to fit
+- Keeps the screen awake where the browser supports it
 - WebRTC communication based on [PeerJS](https://peerjs.com/)
 - Powered by [React Router](https://reactrouter.com/) in SPA mode & [shadcn/ui](https://ui.shadcn.com/) on [UI SDK](https://ui-sdk.dev/)
 

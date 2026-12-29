@@ -1,8 +1,10 @@
 import { useStore } from '@nanostores/react'
 import { AnimatePresence, domAnimation, LazyMotion } from 'motion/react'
 import * as m from 'motion/react-m'
+import { FitText } from '~/components/screen/fit-text'
 import { $blackScreen, $currentSongId, $extraView } from '~/stores/coreState'
-import { $currentLyricLine, $currentSongData } from '~/stores/data'
+import { $currentLyricLine, $currentSongData, $nextLyricLine } from '~/stores/data'
+import { $display } from '~/stores/display'
 import type { ExtraView, SongDetail } from '~/types'
 
 const fade = {
@@ -25,6 +27,11 @@ export function ScreenDisplay() {
   const songId = useStore($currentSongId)
   const song = useStore($currentSongData)
   const lyricLine = useStore($currentLyricLine)
+  const nextLine = useStore($nextLyricLine)
+  const { safeMargin, showNextLine } = useStore($display)
+
+  // 文字避开底部的控制按钮，图片仍铺满
+  const paddingBottom = extraView?.type === 'image' ? `${safeMargin}vmin` : `max(${safeMargin}vmin, 3rem)`
 
   const renderView = () => {
     if (blackScreen) return null
@@ -37,13 +44,17 @@ export function ScreenDisplay() {
     }
     if (lyricLine) {
       return (
-        <m.p
-          key={`lyric-${songId}-${lyricLine.index}`}
-          className="text-center text-[24vmin] leading-tight font-bold"
-          {...slide}
-        >
-          {lyricLine.data.text}
-        </m.p>
+        <m.div key={`lyric-${songId}-${lyricLine.index}`} {...slide}>
+          {/* 空句也占一行，下一句的位置不会跳 */}
+          <FitText vmin={24} heightShare={showNextLine ? 0.7 : 1} className="min-h-[1lh] font-bold">
+            {lyricLine.data.text}
+          </FitText>
+          {showNextLine && (
+            <FitText vmin={12} heightShare={0.3} className="opacity-50">
+              {nextLine?.data.text}
+            </FitText>
+          )}
+        </m.div>
       )
     }
     if (song) {
@@ -57,7 +68,11 @@ export function ScreenDisplay() {
   }
 
   return (
-    <div data-slot="screen-display" className="size-full overflow-hidden">
+    <div
+      data-slot="screen-display"
+      className="size-full overflow-hidden"
+      style={{ padding: `${safeMargin}vmin ${safeMargin}vmin ${paddingBottom}` }}
+    >
       <LazyMotion features={domAnimation} strict>
         <AnimatePresence mode="wait">{renderView()}</AnimatePresence>
       </LazyMotion>
@@ -67,17 +82,21 @@ export function ScreenDisplay() {
 
 function ExtraContent({ view }: { view: NonNullable<ExtraView> }) {
   if (view.type === 'text') {
-    return <p className="h-full text-center text-[24vmin] leading-tight font-bold">{view.data}</p>
+    return (
+      <FitText vmin={24} className="self-start font-bold">
+        {view.data}
+      </FitText>
+    )
   }
   return <img className="h-full max-w-full object-contain" src={view.data} alt="" />
 }
 
 function SongCover({ song }: { song: SongDetail }) {
   return (
-    <>
-      {!!song.meta?.year && <p className="text-[16vmin] leading-tight">{song.meta.year}</p>}
-      <p className="text-[28vmin] leading-tight font-bold">{song.meta?.showTitle || song.title}</p>
-      {song.meta?.artist && <p className="text-[16vmin] leading-tight opacity-70">{song.meta.artist}</p>}
-    </>
+    <FitText vmin={28}>
+      {!!song.meta?.year && <p className="text-[0.57em]">{song.meta.year}</p>}
+      <p className="font-bold">{song.meta?.showTitle || song.title}</p>
+      {song.meta?.artist && <p className="text-[0.57em] opacity-70">{song.meta.artist}</p>}
+    </FitText>
   )
 }

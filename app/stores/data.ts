@@ -26,6 +26,8 @@ export const $currentTimelineData = computed([$currentSongData], (songData) => {
 
 export const $currentLyricLine = computed([$currentTimelineData, $currentLyricIndex], (timeline, index) => timeline[index] ?? null)
 
+export const $nextLyricLine = computed([$currentTimelineData, $currentLyricIndex], (timeline, index) => timeline[index + 1] ?? null)
+
 /** 只有带时间轴的歌词才能自动播放 */
 export const $supportsAutoPlay = computed([$currentSongData], (songData) => {
   return !!songData?.detail.some((line) => line.time >= 0)

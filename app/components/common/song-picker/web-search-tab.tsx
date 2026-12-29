@@ -1,11 +1,13 @@
 import { RiSearchLine } from '@remixicon/react'
 import { type KeyboardEvent, useEffect, useState } from 'react'
 import { ListButton } from '~/components/common/list-button'
+import { SetlistToggle } from '~/components/common/song-picker/setlist-toggle'
 import { InputGroup, InputGroupAddon, InputGroupInput } from '~/components/ui/input-group'
 import { Spinner } from '~/components/ui/spinner'
 import { toast } from '~/components/ui/toast'
 import { triggerAction } from '~/lib/coreState'
 import { parseRawLRCFile } from '~/lib/lyric'
+import { addToSetlist } from '~/lib/prompter'
 import { getLyricBySongId, getTrackListByKeyword, type WebSearchTrackItem } from '~/lib/singleTrack'
 import { parseTime } from '~/lib/time'
 import { $sidebarOpen } from '~/stores/ui'
@@ -48,15 +50,15 @@ export function WebSearchTab() {
     }
   }
 
-  const handleSelect = async (song: WebSearchTrackItem) => {
+  const download = async (song: WebSearchTrackItem) => {
     setIsDownloading(true)
     const lyricText = await getLyricBySongId(song.id).catch(() => null)
     setIsDownloading(false)
     if (!lyricText) {
       toast.error('下载失败', { description: '获取不到该歌曲的歌词' })
-      return
+      return null
     }
-    const singleTrack: SongDetail = {
+    const detail: SongDetail = {
       title: song.song_name,
       slug: song.id,
       index: '',
@@ -65,7 +67,18 @@ export function WebSearchTab() {
       },
       detail: parseRawLRCFile(lyricText),
     }
-    triggerAction({ type: 'set_single_track', payload: singleTrack })
+    return detail
+  }
+
+  const handleAdd = async (song: WebSearchTrackItem) => {
+    const detail = await download(song)
+    if (detail) addToSetlist([detail])
+  }
+
+  const handleSelect = async (song: WebSearchTrackItem) => {
+    const detail = await download(song)
+    if (!detail) return
+    triggerAction({ type: 'set_single_track', payload: detail })
     handleKeywordChange('')
     $sidebarOpen.set(false)
   }
@@ -74,14 +87,23 @@ export function WebSearchTab() {
     <>
       <div className="min-h-0 flex-1 overflow-y-auto p-2">
         {trackList.map((song) => (
-          <ListButton key={song.id} className="flex-col items-start gap-0.5" onClick={() => handleSelect(song)}>
-            <span>
-              {song.song_name}{' '}
-              <span className="text-xs font-normal text-muted-foreground tabular-nums">{parseTime(song.duration)}</span>
-            </span>
-            <span className="text-xs font-normal text-highlight/60">{song.artist}</span>
-            <span className="text-xs font-normal text-muted-foreground">{song.album_name}</span>
-          </ListButton>
+          <div key={song.id} className="flex items-center">
+            <ListButton className="min-w-0 flex-1 flex-col items-start gap-0.5" onClick={() => handleSelect(song)}>
+              <span>
+                {song.song_name}{' '}
+                <span className="text-xs font-normal text-muted-foreground tabular-nums">
+                  {parseTime(song.duration)}
+                </span>
+              </span>
+              <span className="text-xs font-normal text-highlight/60">{song.artist}</span>
+              <span className="text-xs font-normal text-muted-foreground">{song.album_name}</span>
+            </ListButton>
+            <SetlistToggle
+              song={{ title: song.song_name, slug: song.id, meta: {} }}
+              disabled={isDownloading}
+              onAdd={() => handleAdd(song)}
+            />
+          </div>
         ))}
       </div>
       <div className="p-2">

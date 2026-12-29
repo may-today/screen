@@ -2,6 +2,7 @@ import { useStore } from '@nanostores/react'
 import { RiArrowDownSLine, RiSearchLine, RiSortDesc } from '@remixicon/react'
 import { type KeyboardEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ListButton } from '~/components/common/list-button'
+import { SetlistToggle } from '~/components/common/song-picker/setlist-toggle'
 import { Button } from '~/components/ui/button'
 import {
   DropdownMenu,
@@ -14,6 +15,7 @@ import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '
 import { triggerAction } from '~/lib/coreState'
 import { searchByString } from '~/lib/data'
 import { datasetConfig } from '~/lib/dataset'
+import { addToSetlist } from '~/lib/prompter'
 import { $currentSongId, $dataset } from '~/stores/coreState'
 import { $allDataDict, $metaGroupList } from '~/stores/data'
 import { $sidebarOpen } from '~/stores/ui'
@@ -90,28 +92,33 @@ export function LibraryTab() {
       <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto p-2">
         {keyword
           ? searchResult.map((song) => (
-              <ListButton
-                key={song.slug}
-                active={song.slug === currentSongId}
-                className="flex-col items-start gap-0.5"
-                onClick={() => handleSelect(song.slug)}
-              >
-                <span>{song.data.title}</span>
-                <span className="line-clamp-5 text-xs font-normal text-muted-foreground">{song.matchLines}</span>
-                <span className="line-clamp-5 text-xs font-normal text-highlight/60">{song.highlightLines}</span>
-              </ListButton>
+              <div key={song.slug} className="flex items-center">
+                <ListButton
+                  active={song.slug === currentSongId}
+                  className="min-w-0 flex-1 flex-col items-start gap-0.5"
+                  onClick={() => handleSelect(song.slug)}
+                >
+                  <span>{song.data.title}</span>
+                  <span className="line-clamp-5 text-xs font-normal text-muted-foreground">{song.matchLines}</span>
+                  <span className="line-clamp-5 text-xs font-normal text-highlight/60">{song.highlightLines}</span>
+                </ListButton>
+                <SetlistToggle song={song.data} onAdd={() => addToSetlist([song.data])} />
+              </div>
             ))
           : groupList.map((group) => (
               <section key={group.index}>
                 <h2 className="px-3 py-1 text-sm font-medium text-highlight">{group.index}</h2>
                 {group.list.map((song) => (
-                  <ListButton
-                    key={song.slug}
-                    active={song.slug === currentSongId}
-                    onClick={() => handleSelect(song.slug)}
-                  >
-                    {song.title}
-                  </ListButton>
+                  <div key={song.slug} className="flex items-center">
+                    <ListButton
+                      active={song.slug === currentSongId}
+                      className="min-w-0 flex-1"
+                      onClick={() => handleSelect(song.slug)}
+                    >
+                      {song.title}
+                    </ListButton>
+                    <SetlistToggle song={song} onAdd={() => addToSetlist([allDataDict[song.slug]])} />
+                  </div>
                 ))}
               </section>
             ))}

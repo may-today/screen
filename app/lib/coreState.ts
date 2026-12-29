@@ -4,7 +4,9 @@ import { sendAction } from './connect'
 import { $timeServer } from './timeServer'
 import { singleTrackPlaceholderId } from './singleTrack'
 import type { StateAction, ExtraView, StateSnapshot, SongDetail, FavListExportData } from '~/types'
+import { applyDisplay } from '~/stores/display'
 import { importFavListExportData } from '~/stores/favList'
+import { $setlistItemId, applySetlist, setSetlistItemId } from '~/stores/setlist'
 
 const source = Math.random().toString(36).slice(2)
 let stateTime = 0
@@ -69,15 +71,26 @@ const handleAction = (action: StateAction) => {
       break
     case 'set_single_track':
       setSingleTrack(action.payload)
+      if (action.setlistItemId) setSetlistItemId(action.setlistItemId)
       break
     case 'set_fav_data':
       setFavData(action.payload)
       break
+    case 'set_setlist':
+      applySetlist(action.payload)
+      break
+    case 'set_display':
+      applyDisplay(action.payload.changes, action.payload.live)
+      break
   }
 }
 
+/** 不属于播放状态的数据，各自判断新旧，不参与播放状态的版本链 */
+const isStandalone = (action: StateAction) =>
+  action.type === 'set_fav_data' || action.type === 'set_setlist' || action.type === 'set_display'
+
 export const triggerAction = (action: StateAction) => {
-  if (action.type === 'set_fav_data') {
+  if (isStandalone(action)) {
     sendAction(action)
     handleAction(action)
     return
@@ -98,7 +111,7 @@ export const receiveAction = (action: StateAction) => {
     if (action.payload === source) pushSnapShot()
     return
   }
-  if (action.type === 'sync_state' || action.type === 'set_fav_data') {
+  if (action.type === 'sync_state' || isStandalone(action)) {
     handleAction(action)
     return
   }
@@ -133,6 +146,7 @@ export const pushSnapShot = () => {
       autoPlay: $autoPlay.get(),
       extraView: $extraView.get(),
       singleTrack: $singleTrack.get(),
+      setlistItemId: $setlistItemId.get(),
     }
   }
   sendAction({
@@ -155,6 +169,7 @@ const pullSnapShot = (snapshot: StateSnapshot) => {
   $currentLyricIndex.set(state.currentLyricIndex)
   $autoPlay.set(state.autoPlay)
   $extraView.set(state.extraView)
+  if (state.setlistItemId !== undefined) setSetlistItemId(state.setlistItemId)
   stateTime = snapshot.time
   stateSource = snapshot.source ?? ''
 }
