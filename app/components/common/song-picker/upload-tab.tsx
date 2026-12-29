@@ -2,8 +2,10 @@ import { useState } from 'react'
 import { Button } from '~/components/ui/button'
 import { Input } from '~/components/ui/input'
 import { Textarea } from '~/components/ui/textarea'
+import { toast } from '~/components/ui/toast'
 import { triggerAction } from '~/lib/coreState'
 import { parseRawLRCFile } from '~/lib/lyric'
+import { addToSetlist } from '~/lib/prompter'
 import { $sidebarOpen } from '~/stores/ui'
 import type { SongDetail } from '~/types'
 
@@ -16,11 +18,11 @@ export function UploadTab() {
     setContent('')
   }
 
-  const handleSend = () => {
+  const parseSong = () => {
     const rawContent = content.trim()
-    if (!rawContent) return
+    if (!rawContent) return null
     const [songTitle, songArtist] = (title || '♫').split('-', 2).map((str) => str.trim())
-    const singleTrack: SongDetail = {
+    const song: SongDetail = {
       title: songTitle,
       slug: `manual:${songTitle}`,
       index: '',
@@ -29,7 +31,21 @@ export function UploadTab() {
       },
       detail: parseRawLRCFile(rawContent),
     }
-    triggerAction({ type: 'set_single_track', payload: singleTrack })
+    return song
+  }
+
+  const handleAdd = () => {
+    const song = parseSong()
+    if (!song) return
+    addToSetlist([song])
+    toast.success(`已加入歌单：${song.title}`)
+    handleClear()
+  }
+
+  const handleSend = () => {
+    const song = parseSong()
+    if (!song) return
+    triggerAction({ type: 'set_single_track', payload: song })
     handleClear()
     $sidebarOpen.set(false)
   }
@@ -54,7 +70,10 @@ export function UploadTab() {
         <Button variant="outline" className="flex-1" onClick={handleClear}>
           清空
         </Button>
-        <Button className="flex-2" onClick={handleSend}>
+        <Button variant="outline" className="flex-1" onClick={handleAdd}>
+          加入歌单
+        </Button>
+        <Button className="flex-1" onClick={handleSend}>
           发送
         </Button>
       </div>

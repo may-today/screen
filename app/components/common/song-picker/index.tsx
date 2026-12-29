@@ -1,11 +1,13 @@
 import { FavTab } from './fav-tab'
 import { LibraryTab } from './library-tab'
+import { SetlistTab } from './setlist-tab'
 import { UploadTab } from './upload-tab'
 import { WebSearchTab } from './web-search-tab'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '~/components/ui/tabs'
 import { cn } from '~/lib/utils'
 
 const tabs = [
+  { value: 'setlist', label: '歌单', Content: SetlistTab },
   { value: 'library', label: '曲库', Content: LibraryTab },
   { value: 'web', label: '网络搜索', Content: WebSearchTab },
   { value: 'upload', label: '上传', Content: UploadTab },

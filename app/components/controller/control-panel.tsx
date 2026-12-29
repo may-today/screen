@@ -2,21 +2,26 @@ import { useStore } from '@nanostores/react'
 import { RiArrowDownLine, RiPlayListLine } from '@remixicon/react'
 import { AutoPlayButton } from '~/components/common/auto-play-button'
 import { BlackScreenButton } from '~/components/common/black-screen-button'
+import { ClearExtraButton } from '~/components/common/clear-extra-button'
 import { ClearSongButton } from '~/components/common/clear-song-button'
 import { ExtraViewDialog } from '~/components/common/extra-view-dialog'
 import { FavButton } from '~/components/common/fav-button'
+import { NextSongButton } from '~/components/common/next-song-button'
 import { SongTitle } from '~/components/common/song-title'
 import { TimerButton } from '~/components/common/timer-button'
 import { Button } from '~/components/ui/button'
 import { triggerAction } from '~/lib/coreState'
+import { $extraView } from '~/stores/coreState'
 import { $currentLyricLine } from '~/stores/data'
 import { $sidebarOpen } from '~/stores/ui'
 
 export function ControlPanel() {
   const currentLyricLine = useStore($currentLyricLine)
+  const extraView = useStore($extraView)
 
   return (
     <div className="flex shrink-0 flex-col gap-2 border-t p-3">
+      <NextSongButton className="h-11" />
       <div className="flex gap-2">
         <Button variant="outline" className="h-11 min-w-0 flex-1 justify-start" onClick={() => $sidebarOpen.set(true)}>
           <RiPlayListLine data-icon="inline-start" />
@@ -33,10 +38,15 @@ export function ControlPanel() {
           </div>
           <div className="flex h-11 items-center">
             <p className="line-clamp-2 min-w-0 flex-1 px-1 text-sm text-muted-foreground">
-              {currentLyricLine?.data.text}
+              {extraView ? (extraView.type === 'text' ? extraView.data : '正在显示图片') : currentLyricLine?.data.text}
             </p>
-            <TimerButton className="h-11" />
-            <FavButton className="size-11" />
+            <ClearExtraButton className="h-11" />
+            {!extraView && (
+              <>
+                <TimerButton className="h-11" />
+                <FavButton className="size-11" />
+              </>
+            )}
           </div>
         </div>
         <Button

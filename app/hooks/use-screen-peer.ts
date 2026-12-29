@@ -2,6 +2,7 @@ import { Peer } from 'peerjs'
 import { useEffect } from 'react'
 import { closeChannel, getServerOptions, handlePeer, refreshConnectStatus, trackChannel } from '~/lib/connect'
 import { pushSnapShot, receiveAction } from '~/lib/coreState'
+import { pushPrompterState } from '~/lib/prompter'
 import { $roomId } from '~/stores/connect'
 import { $connectionDialogOpen } from '~/stores/ui'
 
@@ -25,6 +26,7 @@ const startPeer = () => {
         refreshConnectStatus()
         $connectionDialogOpen.set(false)
         pushSnapShot()
+        pushPrompterState()
       },
       receiveAction,
       (failed) => refreshConnectStatus(failed ? 'error' : 'ready')

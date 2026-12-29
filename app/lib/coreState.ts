@@ -4,7 +4,9 @@ import { sendAction } from './connect'
 import { $timeServer } from './timeServer'
 import { singleTrackPlaceholderId } from './singleTrack'
 import type { StateAction, ExtraView, StateSnapshot, SongDetail, FavListExportData } from '~/types'
+import { applyDisplay } from '~/stores/display'
 import { importFavListExportData } from '~/stores/favList'
+import { $setlistItemId, applySetlist, setSetlistItemId } from '~/stores/setlist'
 
 const source = Math.random().toString(36).slice(2)
 let stateTime = 0
@@ -69,15 +71,26 @@ const handleAction = (action: StateAction) => {
       break
     case 'set_single_track':
       setSingleTrack(action.payload)
+      if (action.setlistItemId) setSetlistItemId(action.setlistItemId)
       break
     case 'set_fav_data':
       setFavData(action.payload)
       break
+    case 'set_setlist':
+      applySetlist(action.payload)
+      break
+    case 'set_display':
+      applyDisplay(action.payload.changes, action.payload.live)
+      break
   }
 }
 
+/** 不属于播放状态的数据，各自判断新旧，不参与播放状态的版本链 */
+const isStandalone = (action: StateAction) =>
+  action.type === 'set_fav_data' || action.type === 'set_setlist' || action.type === 'set_display'
+
 export const triggerAction = (action: StateAction) => {
-  if (action.type === 'set_fav_data') {
+  if (isStandalone(action)) {
     sendAction(action)
     handleAction(action)
     return
@@ -98,7 +111,7 @@ export const receiveAction = (action: StateAction) => {
     if (action.payload === source) pushSnapShot()
     return
   }
-  if (action.type === 'sync_state' || action.type === 'set_fav_data') {
+  if (action.type === 'sync_state' || isStandalone(action)) {
     handleAction(action)
     return
   }
@@ -133,6 +146,7 @@ export const pushSnapShot = () => {
       autoPlay: $autoPlay.get(),
       extraView: $extraView.get(),
       singleTrack: $singleTrack.get(),
+      setlistItemId: $setlistItemId.get(),
     }
   }
   sendAction({
@@ -155,6 +169,7 @@ const pullSnapShot = (snapshot: StateSnapshot) => {
   $currentLyricIndex.set(state.currentLyricIndex)
   $autoPlay.set(state.autoPlay)
   $extraView.set(state.extraView)
+  if (state.setlistItemId !== undefined) setSetlistItemId(state.setlistItemId)
   stateTime = snapshot.time
   stateSource = snapshot.source ?? ''
 }
@@ -177,6 +192,7 @@ const setSongId = (id: string | null) => {
   }
 }
 
+/** 手动翻句只改位置：计时对准这一句，正在自动播放就从这里继续，已暂停就保持暂停 */
 const setLyricIndex = (index: number) => {
   if (!$currentSongId.get()) {
     return
@@ -186,16 +202,15 @@ const setLyricIndex = (index: number) => {
     $currentLyricIndex.set(index)
     return
   }
-  $currentLyricIndex.set(index)
+  const wasRunning = $timeServer.$isTimerRunning.get()
+  $timeServer.pause()
   const timeline = $currentTimelineData.get()
-  const targetStartTime = timeline[index]?.startTime
-  if (targetStartTime != null && targetStartTime >= 0) {
-    $timeServer.$currentTime.set(targetStartTime)
-    if ($autoPlay.get()) {
-      $timeServer.pause()
-      $timeServer.start()
-    }
-  }
+  // 没有时间的句子对准它前面最近一句有时间的
+  const anchor = timeline.slice(0, index + 1).filter((line) => line.startTime >= 0).at(-1)
+  if (anchor) $timeServer.$currentTime.set(anchor.startTime)
+  // 必须在对时之后：同一秒有多句时，对时会把当前句带到最后一句
+  $currentLyricIndex.set(index)
+  if (wasRunning) $timeServer.start()
 }
 
 const setStartPause = (status: 'start' | 'pause') => {

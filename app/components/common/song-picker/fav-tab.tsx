@@ -1,7 +1,8 @@
 import { useStore } from '@nanostores/react'
-import { RiDeleteBinLine, RiDownloadLine, RiMoreLine, RiSendPlaneLine, RiUploadLine } from '@remixicon/react'
+import { RiDeleteBinLine, RiDownloadLine, RiMoreLine, RiPlayListAddLine, RiSendPlaneLine, RiUploadLine } from '@remixicon/react'
 import { type ChangeEvent, useRef } from 'react'
 import { ListButton } from '~/components/common/list-button'
+import { SetlistToggle } from '~/components/common/song-picker/setlist-toggle'
 import { Button } from '~/components/ui/button'
 import {
   DropdownMenu,
@@ -12,6 +13,7 @@ import {
 } from '~/components/ui/dropdown-menu'
 import { toast } from '~/components/ui/toast'
 import { triggerAction } from '~/lib/coreState'
+import { addToSetlist } from '~/lib/prompter'
 import { $currentSongData } from '~/stores/data'
 import {
   $favIdList,
@@ -21,6 +23,7 @@ import {
   generateFavListExportData,
   importFavList,
 } from '~/stores/favList'
+import { $setlist, isSameSong } from '~/stores/setlist'
 import { $sidebarOpen } from '~/stores/ui'
 import type { SongDetail } from '~/types'
 
@@ -33,6 +36,15 @@ export function FavTab() {
   const handleSelect = (detailStr: string) => {
     triggerAction({ type: 'set_single_track', payload: JSON.parse(detailStr) as SongDetail })
     $sidebarOpen.set(false)
+  }
+
+  const handleAddAll = () => {
+    const { items } = $setlist.get()
+    const songs = Object.values(favMetaList)
+      .map((item) => JSON.parse(item.detailStr) as SongDetail)
+      .filter((song) => !items.some((item) => isSameSong(item.song, song)))
+    if (songs.length) addToSetlist(songs)
+    toast(songs.length ? `已把 ${songs.length} 首加入歌单` : '收藏的歌都已在歌单里')
   }
 
   const handleImport = async (e: ChangeEvent<HTMLInputElement>) => {
@@ -53,12 +65,22 @@ export function FavTab() {
   return (
     <>
       <div className="min-h-0 flex-1 overflow-y-auto p-2">
-        {Object.entries(favMetaList).map(([slug, item], index) => (
-          <ListButton key={slug} active={slug === currentSongData?.slug} onClick={() => handleSelect(item.detailStr)}>
-            <span className="w-6 text-muted-foreground tabular-nums">{index + 1}</span>
-            {item.title}
-          </ListButton>
-        ))}
+        {Object.entries(favMetaList).map(([slug, item], index) => {
+          const song = JSON.parse(item.detailStr) as SongDetail
+          return (
+            <div key={slug} className="flex items-center">
+              <ListButton
+                active={slug === currentSongData?.slug}
+                className="min-w-0 flex-1"
+                onClick={() => handleSelect(item.detailStr)}
+              >
+                <span className="w-6 text-muted-foreground tabular-nums">{index + 1}</span>
+                {item.title}
+              </ListButton>
+              <SetlistToggle song={song} onAdd={() => addToSetlist([song])} />
+            </div>
+          )
+        })}
       </div>
       <div className="flex items-center justify-between p-2 pl-4">
         <span className="text-sm text-muted-foreground">收藏列表 · {favIdList.length}</span>
@@ -68,6 +90,10 @@ export function FavTab() {
           </DropdownMenuTrigger>
           <DropdownMenuContent side="top" align="end" className="w-auto">
             <DropdownMenuGroup>
+              <DropdownMenuItem onSelect={handleAddAll}>
+                <RiPlayListAddLine />
+                全部加入歌单
+              </DropdownMenuItem>
               <DropdownMenuItem onSelect={handleSync}>
                 <RiSendPlaneLine />
                 同步列表

@@ -2,6 +2,7 @@ import { Peer } from 'peerjs'
 import { useCallback, useEffect, useRef } from 'react'
 import { getServerOptions, handlePeer, hasChannel, refreshConnectStatus, retryRoom, trackChannel } from '~/lib/connect'
 import { pushSnapShot, receiveAction } from '~/lib/coreState'
+import { pushPrompterState } from '~/lib/prompter'
 import { $roomIdList, updateRoomStatus } from '~/stores/connect'
 import { $connectionDialogOpen } from '~/stores/ui'
 
@@ -24,6 +25,7 @@ const dialRoom = (peer: Peer, roomId: string) => {
       refreshConnectStatus()
       $connectionDialogOpen.set(false)
       pushSnapShot()
+      pushPrompterState()
     },
     receiveAction,
     (failed) => {

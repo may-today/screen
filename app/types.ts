@@ -54,6 +54,34 @@ export type ExtraView = {
   data: string
 } | null
 
+export interface SetlistItem {
+  id: string
+  song: SongDetail
+}
+
+/** 演出歌单。id 标识同一份歌单，编辑后不变，用来判断两台设备上的歌单能否按时间合并 */
+export interface Setlist {
+  id: string
+  updatedAt: number
+  items: SetlistItem[]
+}
+
+export type DeviceRole = 'screen' | 'controller'
+
+export interface DisplaySettings {
+  /** 字号倍数 */
+  fontScale: number
+  lineHeight: number
+  /** 四周留白，单位 vmin */
+  safeMargin: number
+  showNextLine: boolean
+}
+
+/** 逐项带时间，遥控器改一项时不会冲掉某块屏幕单独调过的其他项 */
+export type DisplayChanges = {
+  [K in keyof DisplaySettings]?: { value: DisplaySettings[K]; updatedAt: number }
+}
+
 export interface FavListExportData {
   favDict: Record<string, string>
   favIdList: string[]
@@ -104,10 +132,21 @@ export interface StateActionSetExtraView extends StateActionBase {
 export interface StateActionSetSingleLyric extends StateActionBase {
   type: 'set_single_track'
   payload: SongDetail | null
+  /** 从歌单里选的歌带上条目 id，各设备据此知道唱到第几首 */
+  setlistItemId?: string
 }
 export interface StateActionSetFavData extends StateActionBase {
   type: 'set_fav_data'
   payload: FavListExportData
+}
+export interface StateActionSetSetlist extends StateActionBase {
+  type: 'set_setlist'
+  payload: Setlist & { from: DeviceRole }
+}
+export interface StateActionSetDisplay extends StateActionBase {
+  type: 'set_display'
+  /** live：正在调整，直接生效；否则是连接时补发，只覆盖更旧的项 */
+  payload: { changes: DisplayChanges; live: boolean }
 }
 export type StateAction = (StateActionBase & { type: 'request_snapshot'; payload: string })
   | StateActionSyncState
@@ -121,6 +160,8 @@ export type StateAction = (StateActionBase & { type: 'request_snapshot'; payload
   | StateActionSetExtraView
   | StateActionSetSingleLyric
   | StateActionSetFavData
+  | StateActionSetSetlist
+  | StateActionSetDisplay
 
 export interface StateSnapshot {
   source?: string
@@ -135,5 +176,6 @@ export interface StateSnapshot {
     currentTime: number
     isTimerRunning: boolean
     currentLyricIndex: number
+    setlistItemId?: string | null
   }
 }
