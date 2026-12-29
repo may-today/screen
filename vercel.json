@@ -1,0 +1,10 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "buildCommand": "pnpm build",
+  "outputDirectory": "build/client",
+  "rewrites": [
+    { "source": "/screen", "destination": "/index.html" },
+    { "source": "/controller", "destination": "/index.html" }
+  ]
+}
