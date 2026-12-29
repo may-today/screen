@@ -5,7 +5,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 command -v node >/dev/null
 command -v pnpm >/dev/null
-if [[ ! -x node_modules/.bin/astro ]]; then
+if [[ ! -x node_modules/.bin/react-router ]]; then
   printf '[resume] Dependencies are missing; run .agents/setup to restore them.\n' >&2
   exit 1
 fi
