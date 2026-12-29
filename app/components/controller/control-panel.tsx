@@ -1,5 +1,5 @@
 import { useStore } from '@nanostores/react'
-import { RiArrowDownLine, RiPlayListLine } from '@remixicon/react'
+import { RiArrowDownLine, RiArrowUpLine, RiPlayListLine } from '@remixicon/react'
 import { AutoPlayButton } from '~/components/common/auto-play-button'
 import { BlackScreenButton } from '~/components/common/black-screen-button'
 import { ClearExtraButton } from '~/components/common/clear-extra-button'
@@ -37,9 +37,11 @@ export function ControlPanel() {
             <BlackScreenButton className="h-11 flex-1" />
           </div>
           <div className="flex h-11 items-center">
-            <p className="line-clamp-2 min-w-0 flex-1 px-1 text-sm text-muted-foreground">
+            <p className="line-clamp-2 px-1 text-sm text-muted-foreground">
               {extraView ? (extraView.type === 'text' ? extraView.data : '正在显示图片') : currentLyricLine?.data.text}
             </p>
+          </div>
+          <div className="flex justify-end">
             <ClearExtraButton className="h-11" />
             {!extraView && (
               <>
@@ -49,14 +51,24 @@ export function ControlPanel() {
             )}
           </div>
         </div>
-        <Button
-          variant="secondary"
-          className="h-auto w-24"
-          aria-label="下一句"
-          onClick={() => triggerAction({ type: 'show_prev_next_line', payload: 'next' })}
-        >
-          <RiArrowDownLine className="size-9" />
-        </Button>
+        <div className="flex w-24 flex-col gap-2">
+          <Button
+            variant="outline"
+            className="h-11"
+            aria-label="上一句"
+            onClick={() => triggerAction({ type: 'show_prev_next_line', payload: 'prev' })}
+          >
+            <RiArrowUpLine />
+          </Button>
+          <Button
+            variant="secondary"
+            className="h-auto flex-1"
+            aria-label="下一句"
+            onClick={() => triggerAction({ type: 'show_prev_next_line', payload: 'next' })}
+          >
+            <RiArrowDownLine className="size-9" />
+          </Button>
+        </div>
       </div>
     </div>
   )
