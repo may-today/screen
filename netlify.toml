@@ -1,5 +1,20 @@
+[build]
+  command = "pnpm build"
+  publish = "build/client"
+
 [build.environment]
   NETLIFY_USE_PNPM = "true"
+
+# 单页应用：只重写实际存在的路由，其他路径仍返回 404，避免缺失的静态资源被当成页面缓存
+[[redirects]]
+  from = "/screen"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/controller"
+  to = "/index.html"
+  status = 200
 
 [[headers]]
   for = "/manifest.webmanifest"

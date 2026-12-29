@@ -10,13 +10,27 @@ Mayday teleprompter.
 
 - PWA Support
 - WebRTC communication based on [PeerJS](https://peerjs.com/)
-- Powered by [Astro](https://astro.build/) & [SolidJS](https://www.solidjs.com/)
+- Powered by [React Router](https://reactrouter.com/) in SPA mode & [shadcn/ui](https://ui.shadcn.com/) on [UI SDK](https://ui-sdk.dev/)
+
+## Development
+
+```sh
+pnpm install
+pnpm dev        # http://localhost:3000
+pnpm typecheck
+pnpm build      # static files in build/client
+```
+
+Keep the dev server on port 3000: the song library only allows cross-origin
+requests from `localhost:3000` and the production domain.
+
+UI components in `app/components/ui` come from the shadcn CLI. Add more with
+`pnpm dlx shadcn@latest add <component>`.
 
 ## Amp Orbs
 
 `.agents/setup` uses the orb's preinstalled Node.js, ensures the pnpm version
-specified in `package.json`, installs all dependencies from `pnpm-lock.yaml`, and
-generates Astro types. It copies `.env.example` to `.env` only if `.env` is missing;
+specified in `package.json` and installs all dependencies from `pnpm-lock.yaml`. It copies `.env.example` to `.env` only if `.env` is missing;
 the default development setup needs no secrets or database.
 
 Amp can cache the prepared environment in a project snapshot once these files
