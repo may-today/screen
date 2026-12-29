@@ -97,12 +97,6 @@ export type DisplayChanges = {
   [K in keyof DisplaySettings]?: { value: DisplaySettings[K]; updatedAt: number }
 }
 
-export interface FavListExportData {
-  favDict: Record<string, string>
-  favIdList: string[]
-  exportTime: string
-}
-
 export interface StateActionBase {
   messageId?: string
   revision?: { time: number; source: string; parent: string }
@@ -161,10 +155,6 @@ export interface StateActionSetSingleLyric extends StateActionBase {
   /** 从歌单里选的歌带上条目 id，各设备据此知道唱到第几首；null 表示歌单还没开始 */
   setlistItemId?: string | null
 }
-export interface StateActionSetFavData extends StateActionBase {
-  type: 'set_fav_data'
-  payload: FavListExportData
-}
 export interface StateActionSetSetlist extends StateActionBase {
   type: 'set_setlist'
   payload: Setlist & { from: DeviceRole }
@@ -187,7 +177,6 @@ export type StateAction = (StateActionBase & { type: 'request_snapshot'; payload
   | StateActionSetAutoPlay
   | StateActionSetExtraView
   | StateActionSetSingleLyric
-  | StateActionSetFavData
   | StateActionSetSetlist
   | StateActionSetDisplay
 
