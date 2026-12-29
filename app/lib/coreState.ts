@@ -34,8 +34,9 @@ $timeServer.$currentTime.subscribe((time) => {
   }
   const keys = Array.from(timelineIndexMap.keys()).sort((a, b) => a - b)
   const allSongLength = $currentSongData.get()?.meta?.length || Number(keys.pop()) + 20
+  // 只停计时不归零，屏幕留在最后一句
   if (time >= allSongLength!) {
-    $timeServer.clear()
+    $timeServer.pause()
   }
 })
 
@@ -260,9 +261,7 @@ const setFavData = (data: FavListExportData) => {
 const showPrevNextLineLyric = (type: 'prev' | 'next') => {
   const timeline = $currentTimelineData.get()
   const currentLyricIndex = $currentLyricIndex.get()
-  let targetLyricIndex = type === 'prev' ? currentLyricIndex - 1 : currentLyricIndex + 1
-  if (targetLyricIndex < -1 || targetLyricIndex >= timeline.length) {
-    targetLyricIndex = -1
-  }
+  const targetLyricIndex =
+    type === 'prev' ? Math.max(currentLyricIndex - 1, -1) : Math.min(currentLyricIndex + 1, timeline.length - 1)
   setLyricIndex(targetLyricIndex)
 }
