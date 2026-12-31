@@ -1,6 +1,7 @@
 import { useStore } from '@nanostores/react'
-import { RiCloseLine } from '@remixicon/react'
+import { RiCloseLine, RiHeartFill, RiHeartLine } from '@remixicon/react'
 import { type ReactNode, useState } from 'react'
+import { FavTab } from './fav-tab'
 import { LibraryTab } from './library-tab'
 import { SetlistTab } from './setlist-tab'
 import { UploadTab } from './upload-tab'
@@ -10,6 +11,7 @@ import { Button } from '~/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '~/components/ui/tabs'
 import { switchSong } from '~/lib/prompter'
 import { $currentSongData } from '~/stores/data'
+import { $favIdList, addFav, removeFav } from '~/stores/favList'
 
 const panelClass = 'flex min-h-0 flex-col'
 
@@ -52,6 +54,9 @@ function FindSongs() {
       <TabsContent value="library" keepMounted className={panelClass}>
         <LibraryTab onSearchWeb={searchWeb} />
       </TabsContent>
+      <TabsContent value="fav" keepMounted className={panelClass}>
+        <FavTab />
+      </TabsContent>
       <TabsContent value="web" keepMounted className={panelClass}>
         <WebSearchTab keyword={webKeyword} onKeywordChange={setWebKeyword} />
       </TabsContent>
@@ -61,6 +66,7 @@ function FindSongs() {
       <div className="p-3 pt-0">
         <TabsList variant="line" aria-label="歌曲来源" className="w-full">
           <TabsTrigger value="library">曲库</TabsTrigger>
+          <TabsTrigger value="fav">收藏</TabsTrigger>
           <TabsTrigger value="web">网络</TabsTrigger>
           <TabsTrigger value="upload">粘贴</TabsTrigger>
         </TabsList>
@@ -71,12 +77,22 @@ function FindSongs() {
 
 function CurrentSong() {
   const song = useStore($currentSongData)
+  const isFav = useStore($favIdList).includes(song?.slug ?? '')
 
   if (!song) return null
 
   return (
     <div className="flex shrink-0 items-center border-b bg-well py-0.5 pr-1.5 pl-5">
       <span className="min-w-0 flex-1 truncate text-base font-semibold">{song.title}</span>
+      <Button
+        variant="ghost"
+        size="icon-lg"
+        aria-label={isFav ? '取消收藏' : '收藏'}
+        className={isFav ? 'text-foreground' : undefined}
+        onClick={() => (isFav ? removeFav(song.slug) : addFav(song))}
+      >
+        {isFav ? <RiHeartFill /> : <RiHeartLine />}
+      </Button>
       <Button variant="ghost" size="icon-lg" aria-label="撤下歌曲" onClick={() => switchSong(null)}>
         <RiCloseLine />
       </Button>

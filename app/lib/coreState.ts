@@ -12,8 +12,9 @@ import { $currentTimelineData, $currentSongData } from '~/stores/data'
 import { hasOpenChannel, sendAction, sendTo } from './connect'
 import { $timeServer } from './timeServer'
 import { singleTrackPlaceholderId } from './singleTrack'
-import type { StateAction, ExtraView, StateSnapshot, SongDetail } from '~/types'
+import type { StateAction, ExtraView, StateSnapshot, SongDetail, FavListExportData } from '~/types'
 import { applyDisplay } from '~/stores/display'
+import { importFavListExportData } from '~/stores/favList'
 import { $deviceRole, $setlistItemId, applySetlist, setSetlistItemId } from '~/stores/setlist'
 
 const source = Math.random().toString(36).slice(2)
@@ -86,6 +87,9 @@ const handleAction = (action: StateAction) => {
       setSingleTrack(action.payload)
       if (action.setlistItemId !== undefined) setSetlistItemId(action.setlistItemId)
       break
+    case 'set_fav_data':
+      setFavData(action.payload)
+      break
     case 'set_setlist':
       applySetlist(action.payload)
       break
@@ -99,7 +103,8 @@ const handleAction = (action: StateAction) => {
 }
 
 /** 不属于播放状态的数据，各自判断新旧，不参与播放状态的版本链 */
-const isStandalone = (action: StateAction) => action.type === 'set_setlist' || action.type === 'set_display'
+const isStandalone = (action: StateAction) =>
+  action.type === 'set_fav_data' || action.type === 'set_setlist' || action.type === 'set_display'
 
 export const triggerAction = (action: StateAction) => {
   if (isStandalone(action)) {
@@ -318,6 +323,10 @@ const setSingleTrack = (track: SongDetail | null) => {
   if (track) {
     setSongId(singleTrackPlaceholderId)
   }
+}
+
+const setFavData = (data: FavListExportData) => {
+  importFavListExportData(data)
 }
 
 const showPrevNextLineLyric = (type: 'prev' | 'next') => {
